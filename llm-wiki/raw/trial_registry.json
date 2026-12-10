@@ -1,0 +1,664 @@
+{
+  "total_trials": 19,
+  "trials": [
+    {
+      "trial_no": 1,
+      "name": "run_001_baseline",
+      "phase": "exploratory_3y",
+      "timestamp": "2026-12-08T23:14:30"
+    },
+    {
+      "trial_no": 2,
+      "name": "run_002_optimized",
+      "phase": "exploratory_3y",
+      "timestamp": "2026-12-08T23:15:41"
+    },
+    {
+      "trial_no": 3,
+      "name": "run_003_walkforward",
+      "phase": "exploratory_3y",
+      "timestamp": "2026-12-08T23:20:26"
+    },
+    {
+      "trial_no": 4,
+      "name": "is_2019_2023_conservative",
+      "phase": "IN_SAMPLE_ONLY",
+      "timestamp": "2026-12-08T23:32:44.563047",
+      "config_hash": "c6ed4b1c278b",
+      "summary": {
+        "short_wr": 65.07,
+        "medium_wr": 43.23,
+        "long_wr": 38.03,
+        "wf_cagr": 8.11
+      }
+    },
+    {
+      "trial_no": 5,
+      "name": "is_2019_2023_breadth_logic_v2",
+      "phase": "IN_SAMPLE_ONLY",
+      "timestamp": "2026-12-08T23:33:32.334586",
+      "config_hash": "8bf9894cebb0",
+      "summary": {
+        "short_wr": 66.54,
+        "medium_wr": 43.31,
+        "long_wr": 34.41,
+        "wf_cagr": -4.04
+      }
+    },
+    {
+      "trial_no": 6,
+      "name": "is_2019_2023_macro_riskoff_v3",
+      "phase": "IN_SAMPLE_ONLY",
+      "timestamp": "2026-12-08T23:34:10.214795",
+      "config_hash": "8bf9894cebb0",
+      "summary": {
+        "short_wr": 66.54,
+        "medium_wr": 40.46,
+        "long_wr": 33.53,
+        "wf_cagr": 3.1
+      }
+    },
+    {
+      "trial_no": 7,
+      "name": "is_2019_2023_short_only_v4",
+      "phase": "IN_SAMPLE_ONLY",
+      "timestamp": "2026-12-08T23:34:39.991706",
+      "config_hash": "8bf9894cebb0",
+      "summary": {
+        "short_wr": 66.54,
+        "medium_wr": 40.46,
+        "long_wr": 33.53,
+        "wf_cagr": 4.05
+      }
+    },
+    {
+      "trial_no": 8,
+      "name": "sealed_oos_2024_present",
+      "phase": "SEALED_OOS_ONCE",
+      "timestamp": "2026-12-08T23:35:01.005323",
+      "config_hash": "ffbea5bc6cf6",
+      "summary": {
+        "short_wr": 64.61,
+        "medium_wr": 49.63,
+        "long_wr": 48.71,
+        "wf_wr": 56.47,
+        "wf_cagr": -3.2
+      }
+    },
+    {
+      "trial_no": 9,
+      "name": "is_hot_sector_vs_top40_ablation",
+      "phase": "in_sample_only",
+      "timestamp": "2026-12-08T23:57:12.887937",
+      "config_hash": "9b0966c03d98",
+      "summary": {
+        "A. Top 40 Baseline (Short)": {
+          "n": 253,
+          "wins": 165,
+          "wr": 65.22,
+          "wilson_lb": 60.15,
+          "pf": 1.195,
+          "avg_pnl": 0.32,
+          "p_value": 1e-06
+        },
+        "B. Non-Top40 Rank 41-100 (Short)": {
+          "n": 386,
+          "wins": 235,
+          "wr": 60.88,
+          "wilson_lb": 56.73,
+          "pf": 1.007,
+          "avg_pnl": 0.0,
+          "p_value": 1.1e-05
+        },
+        "C. Non-Top40 + Hot Ret60>=65% (Short)": {
+          "n": 197,
+          "wins": 126,
+          "wr": 63.96,
+          "wilson_lb": 58.18,
+          "pf": 1.098,
+          "avg_pnl": 0.2,
+          "p_value": 5.4e-05
+        },
+        "D. Non-Top40 + Hot + Vol>=1.15 (Short)": {
+          "n": 123,
+          "wins": 80,
+          "wr": 65.04,
+          "wilson_lb": 57.71,
+          "pf": 1.108,
+          "avg_pnl": 0.22,
+          "p_value": 0.000542
+        },
+        "E. All 100 + Hot + Vol>=1.15 (Short)": {
+          "n": 208,
+          "wins": 136,
+          "wr": 65.38,
+          "wilson_lb": 59.79,
+          "pf": 1.086,
+          "avg_pnl": 0.18,
+          "p_value": 5e-06
+        },
+        "F. All 100 + ATR%>=2.2% (Short)": {
+          "n": 440,
+          "wins": 291,
+          "wr": 66.14,
+          "wilson_lb": 62.34,
+          "pf": 1.135,
+          "avg_pnl": 0.25,
+          "p_value": 0.0
+        },
+        "G. Non-Top40 + ATR%>=2.2% (Short)": {
+          "n": 227,
+          "wins": 148,
+          "wr": 65.2,
+          "wilson_lb": 59.85,
+          "pf": 1.065,
+          "avg_pnl": 0.12,
+          "p_value": 3e-06
+        },
+        "H. Non-Top40 Stress 25bps Slip (Short)": {
+          "n": 385,
+          "wins": 226,
+          "wr": 58.7,
+          "wilson_lb": 54.53,
+          "pf": 0.903,
+          "avg_pnl": -0.2,
+          "p_value": 0.000374
+        },
+        "I. Non-Top40 Hot Stress 25bps (Short)": {
+          "n": 196,
+          "wins": 125,
+          "wr": 63.78,
+          "wilson_lb": 57.98,
+          "pf": 1.01,
+          "avg_pnl": 0.01,
+          "p_value": 7e-05
+        },
+        "J. Top 40 (Medium)": {
+          "n": 362,
+          "wins": 142,
+          "wr": 39.23,
+          "wilson_lb": 35.1,
+          "pf": 1.18,
+          "avg_pnl": 0.78,
+          "p_value": 0.999985
+        },
+        "K. Non-Top40 Rank 41-100 (Medium)": {
+          "n": 527,
+          "wins": 215,
+          "wr": 40.8,
+          "wilson_lb": 37.33,
+          "pf": 0.942,
+          "avg_pnl": -0.16,
+          "p_value": 0.99999
+        },
+        "L. Non-Top40 + Hot Ret60>=65% (Medium)": {
+          "n": 267,
+          "wins": 109,
+          "wr": 40.82,
+          "wilson_lb": 35.99,
+          "pf": 0.852,
+          "avg_pnl": -0.55,
+          "p_value": 0.998923
+        },
+        "M. Top 40 (Long)": {
+          "n": 350,
+          "wins": 113,
+          "wr": 32.29,
+          "wilson_lb": 28.32,
+          "pf": 1.054,
+          "avg_pnl": 0.64,
+          "p_value": 1.0
+        },
+        "N. Non-Top40 Rank 41-100 (Long)": {
+          "n": 492,
+          "wins": 173,
+          "wr": 35.16,
+          "wilson_lb": 31.71,
+          "pf": 1.207,
+          "avg_pnl": 1.16,
+          "p_value": 1.0
+        },
+        "O. Non-Top40 + Hot Ret60>=65% (Long)": {
+          "n": 292,
+          "wins": 98,
+          "wr": 33.56,
+          "wilson_lb": 29.19,
+          "pf": 1.185,
+          "avg_pnl": 1.27,
+          "p_value": 1.0
+        }
+      }
+    },
+    {
+      "trial_no": 10,
+      "name": "is_all100_true_hot_sector_incl_top40",
+      "phase": "in_sample_only",
+      "timestamp": "2026-12-09T00:01:52.317813",
+      "config_hash": "047b05995d6c",
+      "summary": {
+        "1. Top 40 Only (Short Baseline)": {
+          "n": 253,
+          "wins": 165,
+          "wr": 65.22,
+          "wilson_lb": 60.15,
+          "pf": 1.195,
+          "avg_pnl": 0.32,
+          "p_value": 1e-06
+        },
+        "2. All 98 Liquid (No Filter, Short)": {
+          "n": 639,
+          "wins": 400,
+          "wr": 62.6,
+          "wilson_lb": 59.4,
+          "pf": 1.085,
+          "avg_pnl": 0.13,
+          "p_value": 0.0
+        },
+        "3. All 98 + Stock Ret60>=65% (Includes Top40)": {
+          "n": 355,
+          "wins": 232,
+          "wr": 65.35,
+          "wilson_lb": 61.1,
+          "pf": 1.119,
+          "avg_pnl": 0.25,
+          "p_value": 0.0
+        },
+        "4. All 98 + True Hot Sector >=65% (Includes Top40)": {
+          "n": 393,
+          "wins": 253,
+          "wr": 64.38,
+          "wilson_lb": 60.32,
+          "pf": 1.17,
+          "avg_pnl": 0.28,
+          "p_value": 0.0
+        },
+        "5. All 98 + Hot Sector >=65% & Stock>=50%": {
+          "n": 322,
+          "wins": 212,
+          "wr": 65.84,
+          "wilson_lb": 61.38,
+          "pf": 1.185,
+          "avg_pnl": 0.32,
+          "p_value": 0.0
+        },
+        "6. All 98 + Hot Sector >=65% & ATR%>=2.2%": {
+          "n": 306,
+          "wins": 204,
+          "wr": 66.67,
+          "wilson_lb": 62.1,
+          "pf": 1.205,
+          "avg_pnl": 0.39,
+          "p_value": 0.0
+        },
+        "7. All 98 + ATR%>=2.2% (Pure Vol Filter)": {
+          "n": 440,
+          "wins": 291,
+          "wr": 66.14,
+          "wilson_lb": 62.34,
+          "pf": 1.135,
+          "avg_pnl": 0.25,
+          "p_value": 0.0
+        },
+        "8. All 98 + Hybrid (ATR>=2.2%, Bear=>Hot+Vol)": {
+          "n": 427,
+          "wins": 281,
+          "wr": 65.81,
+          "wilson_lb": 61.94,
+          "pf": 1.128,
+          "avg_pnl": 0.24,
+          "p_value": 0.0
+        },
+        "9. All 98 + True Hot Sector >=65% (Medium)": {
+          "n": 543,
+          "wins": 227,
+          "wr": 41.8,
+          "wilson_lb": 38.37,
+          "pf": 1.251,
+          "avg_pnl": 0.75,
+          "p_value": 0.999944
+        },
+        "10. All 98 + True Hot Sector >=65% (Long)": {
+          "n": 555,
+          "wins": 193,
+          "wr": 34.77,
+          "wilson_lb": 31.53,
+          "pf": 1.15,
+          "avg_pnl": 0.95,
+          "p_value": 1.0
+        }
+      }
+    },
+    {
+      "trial_no": 11,
+      "name": "is_all100_sector_atr_plus_bear_leader",
+      "phase": "in_sample_only",
+      "timestamp": "2026-12-09T00:33:45.725026",
+      "config_hash": "de2f37a43a89",
+      "summary": {
+        "n": 289,
+        "wins": 196,
+        "wr": 67.82,
+        "wilson_lb": 63.15,
+        "pf": 1.346,
+        "avg_pnl": 0.65,
+        "p_value": 0.0
+      }
+    },
+    {
+      "trial_no": 12,
+      "name": "is_plateau_and_concurrent_portfolio",
+      "phase": "in_sample_only",
+      "timestamp": "2026-12-09T21:44:40.168611",
+      "config_hash": "a9e1ac4a9c4f",
+      "summary": {
+        "plateau_pass_rate_pct": 100.0,
+        "plateau_mean_pf": 1.373,
+        "1. Old Ranking (2y WR Bias, No Sector Cap, Equal)": {
+          "wr": 66.14,
+          "pf": 0.74,
+          "cagr": -5.76,
+          "mdd": -28.05
+        },
+        "2. Structural Ranking (No WR Bias, No Sector Cap, Equal)": {
+          "wr": 65.0,
+          "pf": 0.72,
+          "cagr": -6.55,
+          "mdd": -30.99
+        },
+        "3. Structural + Max 2/Sector (Equal Weight)": {
+          "wr": 66.39,
+          "pf": 0.77,
+          "cagr": -4.73,
+          "mdd": -24.8
+        },
+        "4. Structural + Max 2/Sector + Inv-ATR Risk Parity": {
+          "wr": 66.39,
+          "pf": 0.74,
+          "cagr": -3.95,
+          "mdd": -20.86
+        }
+      }
+    },
+    {
+      "trial_no": 13,
+      "name": "is_portfolio_execution_truth",
+      "phase": "in_sample_only",
+      "timestamp": "2026-12-09T21:46:17.506807",
+      "config_hash": "7c1d4ab650e0",
+      "summary": {
+        "1. Close-T1 | Cap 5 | Equal (Old Uncapped)": {
+          "wr": 66.67,
+          "pf": 1.2,
+          "cagr": 5.51,
+          "mdd": -20.41
+        },
+        "2. Close-T1 | Cap 2 | Equal": {
+          "wr": 67.09,
+          "pf": 1.25,
+          "cagr": 6.53,
+          "mdd": -19.61
+        },
+        "3. Close-T1 | Cap 2 | Inv-ATR (0.8% Risk)": {
+          "wr": 67.09,
+          "pf": 1.24,
+          "cagr": 5.49,
+          "mdd": -16.82
+        },
+        "4. Close + 3ATR Catastrophe | Cap 2 | Inv-ATR": {
+          "wr": 67.09,
+          "pf": 1.24,
+          "cagr": 5.54,
+          "mdd": -16.15
+        },
+        "5. Close + 3ATR Catastrophe | Cap 2 | Equal": {
+          "wr": 67.09,
+          "pf": 1.24,
+          "cagr": 6.44,
+          "mdd": -19.27
+        }
+      }
+    },
+    {
+      "trial_no": 14,
+      "name": "is_pit220_chips_lw_kelly_dual_engine",
+      "phase": "in_sample_walkforward",
+      "timestamp": "2026-12-09T22:02:09.930372",
+      "config_hash": "298ffdd2a468",
+      "summary": {
+        "pooled": {
+          "P1. All-220 Unfiltered Sector+ATR+BearLeader": {
+            "n": 493,
+            "wins": 328,
+            "wr": 66.53,
+            "wilson_lb": 62.95,
+            "pf": 1.279,
+            "avg_pnl": 0.56,
+            "p_value": 0.0
+          },
+          "P2. PIT Dynamic Top-100 Baseline": {
+            "n": 326,
+            "wins": 230,
+            "wr": 70.55,
+            "wilson_lb": 66.24,
+            "pf": 1.471,
+            "avg_pnl": 0.87,
+            "p_value": 0.0
+          },
+          "P3. PIT Top-100 + Insti_5D > 0 or Trust_5D > 0": {
+            "n": 258,
+            "wins": 178,
+            "wr": 68.99,
+            "wilson_lb": 64.08,
+            "pf": 1.354,
+            "avg_pnl": 0.68,
+            "p_value": 0.0
+          },
+          "P4. PIT Top-100 + Veto Heavy Dump (Insti_5D > -0.02)": {
+            "n": 243,
+            "wins": 169,
+            "wr": 69.55,
+            "wilson_lb": 64.5,
+            "pf": 1.33,
+            "avg_pnl": 0.65,
+            "p_value": 0.0
+          },
+          "P5. PIT Top-100 + Trust_20D > 0": {
+            "n": 245,
+            "wins": 175,
+            "wr": 71.43,
+            "wilson_lb": 66.47,
+            "pf": 1.615,
+            "avg_pnl": 1.06,
+            "p_value": 0.0
+          },
+          "P6. PIT Top-100 + Bear(<0.55) Insti Confirmation": {
+            "n": 316,
+            "wins": 222,
+            "wr": 70.25,
+            "wilson_lb": 65.87,
+            "pf": 1.498,
+            "avg_pnl": 0.88,
+            "p_value": 0.0
+          },
+          "P7. Engine B Alone (Bull Insti Breakout)": {
+            "n": 1101,
+            "wins": 667,
+            "wr": 60.58,
+            "wilson_lb": 58.14,
+            "pf": 0.975,
+            "avg_pnl": -0.05,
+            "p_value": 0.0
+          }
+        },
+        "walkforward": {
+          "W1. PIT Top-100 Engine A Only (Inv-ATR)": {
+            "wr": 72.12,
+            "pf": 1.41,
+            "cagr": 8.99,
+            "sharpe": 0.79,
+            "mdd": -10.88,
+            "exp": 22.0
+          },
+          "W2. PIT Engine A + Veto Dump (Inv-ATR)": {
+            "wr": 71.58,
+            "pf": 1.37,
+            "cagr": 6.46,
+            "sharpe": 0.7,
+            "mdd": -12.77,
+            "exp": 18.5
+          },
+          "W3. PIT Engine A + Insti>0 (Inv-ATR)": {
+            "wr": 72.11,
+            "pf": 1.47,
+            "cagr": 8.08,
+            "sharpe": 0.8,
+            "mdd": -8.58,
+            "exp": 19.1
+          },
+          "W4. PIT Engine A + Logistic + LedoitWolf + HalfKelly": {
+            "wr": 71.37,
+            "pf": 1.33,
+            "cagr": 10.83,
+            "sharpe": 0.67,
+            "mdd": -16.26,
+            "exp": 28.8
+          },
+          "W5. Dual-Engine A+B (Inv-ATR)": {
+            "wr": 52.7,
+            "pf": 1.37,
+            "cagr": 14.93,
+            "sharpe": 0.66,
+            "mdd": -21.93,
+            "exp": 60.9
+          },
+          "W6. Dual-Engine A+B + Logistic + LW + HalfKelly": {
+            "wr": 48.56,
+            "pf": 1.33,
+            "cagr": 13.18,
+            "sharpe": 0.59,
+            "mdd": -25.76,
+            "exp": 56.4
+          }
+        }
+      }
+    },
+    {
+      "trial_no": 15,
+      "name": "is_trust20d_lw_rp_dual_ou_wf",
+      "phase": "in_sample_walkforward",
+      "timestamp": "2026-12-09T22:03:40.862480",
+      "config_hash": "f02785034e77",
+      "summary": {
+        "T1. PIT A Only (Inv-ATR, 0.8%)": {
+          "wr": 72.44,
+          "pf": 1.44,
+          "cagr": 9.56,
+          "sharpe": 0.85,
+          "mdd": -10.89
+        },
+        "T2. PIT A + Trust_20D > 0 (Inv-ATR 0.8%)": {
+          "wr": 73.77,
+          "pf": 1.73,
+          "cagr": 11.07,
+          "sharpe": 1.09,
+          "mdd": -5.63
+        },
+        "T3. PIT A + NoTrustDump (Inv-ATR 0.8%)": {
+          "wr": 72.73,
+          "pf": 1.56,
+          "cagr": 10.07,
+          "sharpe": 0.95,
+          "mdd": -6.04
+        },
+        "T4. PIT A + Trust20D>0 + LW-CorrRisk (0.65%)": {
+          "wr": 73.77,
+          "pf": 1.61,
+          "cagr": 11.1,
+          "sharpe": 0.94,
+          "mdd": -7.6
+        },
+        "T5. PIT A + NoTrustDump + LW-CorrRisk (0.65%)": {
+          "wr": 72.73,
+          "pf": 1.45,
+          "cagr": 9.83,
+          "sharpe": 0.8,
+          "mdd": -7.75
+        },
+        "T6. Dual-OU A+MedB + NoTrustDump + LW (6 slots)": {
+          "wr": 69.42,
+          "pf": 1.22,
+          "cagr": 11.6,
+          "sharpe": 0.53,
+          "mdd": -22.21
+        },
+        "T7. Dual-OU A+MedB + Trust20D>0 + LW (6 slots)": {
+          "wr": 68.89,
+          "pf": 1.23,
+          "cagr": 11.48,
+          "sharpe": 0.53,
+          "mdd": -19.99
+        }
+      }
+    },
+    {
+      "trial_no": 16,
+      "name": "is_wave_compound_c0_regime_trail",
+      "phase": "in_sample_plus_2026_once",
+      "timestamp": "2026-12-09T22:26:55.690429",
+      "config_hash": "a3a721e6f968",
+      "summary": {
+        "is_cagr": 34.1,
+        "is_pf": 2.12,
+        "ytd2026_ret": 95.2,
+        "ytd2026_wr": 59.1,
+        "ytd2026_pf": 2.65
+      }
+    },
+    {
+      "trial_no": 17,
+      "name": "is_bear_pocket_1slot_ablation_rejected",
+      "phase": "in_sample_2019_2023_only",
+      "timestamp": "2026-12-09T22:48:50.877471",
+      "config_hash": "3b7986e99c43",
+      "summary": {
+        "verdict": "REJECTED",
+        "pocket_n_range": "5-7",
+        "pocket_wr_range": "33.3%-42.9%",
+        "c0_2022": 3.59,
+        "b1_b5_2022": 0.91,
+        "b6_2022": -0.49
+      }
+    },
+    {
+      "trial_no": 18,
+      "name": "us_equities_c0_is_and_oneshot_oos",
+      "phase": "us_is_plus_oneshot_oos_2024_2026",
+      "timestamp": "2026-12-09T23:04:10.498278",
+      "config_hash": "aba6755fb408",
+      "summary": {
+        "is_cagr": 25.2,
+        "is_pf": 1.67,
+        "is_2022": 5.56,
+        "oos_cagr": 30.96,
+        "oos_wr": 50.77,
+        "oos_pf": 2.58,
+        "oos_mdd": -24.02,
+        "ytd2026_ret": 52.1
+      }
+    },
+    {
+      "trial_no": 19,
+      "name": "us_sealed_oos_2024_present",
+      "phase": "US_SEALED_OOS_ONCE",
+      "timestamp": "2026-12-10T21:48:51.138441",
+      "config_hash": "95ca64dd3f2e",
+      "summary": {
+        "oos_cagr": 25.24,
+        "oos_sharpe": 1.03,
+        "oos_mdd": -23.03,
+        "oos_wr": 50.77,
+        "t_stat": 2.036
+      }
+    }
+  ]
+}

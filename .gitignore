@@ -1,0 +1,31 @@
+# Python virtualenvs & caches
+.venv/
+venv/
+tw_quant_web/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.parquet
+
+# Next.js / Node
+node_modules/
+openstock-web/node_modules/
+openstock-web/.next/
+openstock-web/out/
+openstock-web/build/
+openstock-web/dist/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Secrets & local env
+.env
+.env.*
+!openstock-web/.env.example
+
+# OS & IDE
+.DS_Store
+.idea/
+.vscode/
+*.pem

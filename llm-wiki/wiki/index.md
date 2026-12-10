@@ -1,0 +1,33 @@
+# Taiwan Quant LLM Wiki Index
+
+Catalog of compiled concepts, verified/conditional strategies, controlled experiments, and top Taiwan equities. Read this index first before querying `llm-wiki/wiki/`.
+
+## Concepts & Mathematical Invariants
+- [[taiwan-microstructure]] (`concepts/taiwan-microstructure.md`) — Fixed `0.38%–0.48%` round-trip friction, $\pm 10\%$ limit-up/limit-down lock rules, and T+1 Open execution.
+- [[winrate-vs-payoff-duality]] (`concepts/winrate-vs-payoff-duality.md`) — Why pure breakout trend systems fail a $\ge 50\%$ win-rate target and how drift-aligned OU pullbacks shift $p > 50\%$.
+- [[wilson-lower-bound]] (`concepts/wilson-lower-bound.md`) — 95% one-sided binomial lower bound used to defeat small-sample flukes in universe screening.
+- [[breakeven-ratchet]] (`concepts/breakeven-ratchet.md`) — Asymmetric stop-ratchet covering fees + `0.3%` tax once unrealized gain hits ATR trigger.
+
+## Strategies
+- [[long-structural-trend]] (`strategies/long-structural-trend.md`) — **`BULL-ONLY / DEMOTED`**: `52.59%` WR in 3y bull, but `33.53%` WR in 2019–2023 (`8.7%` in 2022 bear) and `48.71%` WR / `2.92` PF in Sealed OOS 2024–2026.
+- [[short-ou-reversion]] (`strategies/short-ou-reversion.md`) — **`OOS-VALIDATED HIGH WIN-RATE`**: `66.54%` IS WR (`n=254`, PF `1.27`), **`64.61%` Sealed OOS WR (`n=178`, $p=0.00006$, PF `1.19`)** under `0.77%` conservative costs.
+- [[medium-pullback-trend]] (`strategies/medium-pullback-trend.md`) — **`CONDITIONAL`**: `50.16%` win rate, `59.52%` OOS win rate, `45.58%` Wilson LB, `1.73` PF.
+
+## Experiments
+- [[exp-001-baseline]] (`experiments/exp-001-baseline.md`) — Baseline 40-stock Taiwan screen (`run_001_baseline.json`): `long` verified, `short` PF too low (`1.11`), `medium` WR below 50% (`47.84%`), static portfolio `13.6%` utilization.
+- [[exp-002-ablation]] (`experiments/exp-002-ablation.md`) — Controlled v2 ablation (`run_002_optimized.json`): `short` WR +8.19 pp to `66.98%`, `medium` WR +2.32 pp to `50.16%`, 5-slot active portfolio `81.15%` WR / `5.29` PF / `76.05%` CAGR (with ex-post selection caveat).
+- [[exp-003-walkforward]] (`experiments/exp-003-walkforward.md`) — Unbiased rolling Walk-Forward OOS portfolio (`run_003_walkforward_portfolio.json`): **`53.03%` WR**, **`1.98` PF**, **`23.26%` CAGR**, **`-18.99%` MDD**, `27.5%` capital utilization.
+- [[exp-004-sealed-oos]] (`experiments/exp-004-sealed-oos.md`) — Strict 7-year split audit (Trial #1–#8, conservative `0.77%` cost, 2020/2022 bear tests, **ONE-SHOT Sealed OOS 2024–2026**): `short` holds **`64.61%` WR ($p=0.00006, n=178$, PF `1.19`)** while ticker-level ranking suffers Galton mean-reversion (`PF 0.91`).
+- [[exp-005-hot-sector-vs-top40]] (`experiments/exp-005-hot-sector-vs-top40.md`) — Trial #9 `2019–2023` IS comparison (`98` stocks): unfiltered Rank 41–100 drops `short` WR to `60.88%` (`PF 1.01`, `0.90` at 25bps slip); causal Hot+Vol (`65.04%` WR, `PF 1.11`) only beats Top 40 in 2022 bear (`66.7%` WR, `PF 1.38`), while `ATR% >= 2.2%` beats momentum chasing (`68.54%` WR, `PF 1.30`).
+- [[exp-006-all100-hot-sector]] (`experiments/exp-006-all100-hot-sector.md`) — Trials #10–#11 `2019–2023` IS (`98` stocks incl. Top 40): **`Sector_Rank >= 65%` + `ATR% >= 2.2%` + Bear(`Breadth<55%`) Leader(`Ret60>=65% & Vol>=1.15`)** achieves **`n=289, 67.82%` WR, `63.15%` LB, `1.35` PF, `+0.65%` Avg**, positive 2022 bear (`64.7%` WR / `1.08` PF); deployed to `paper_trader.py` & screener.
+- [[exp-007-plateau-and-portfolio]] (`experiments/exp-007-plateau-and-portfolio.md`) — Trials #12–#13 (`run_008`, `run_009`): **27/27 (`100%`) plateau pass rate** (mean WR `68.27%`, PF `1.373`); concurrent 5-slot portfolio reveals intraday stops lose to noise (`PF 1.05`), while **Close-confirmed stops + `-3ATR` catastrophe + `max 2/sector` + `Inv-ATR`** achieves **`67.09%` WR, `1.24` PF, `+5.54%` CAGR, `-16.15%` MDD, `+0.55%` in 2022 Bear**.
+- [[exp-008-pit-chips-kelly-wf]] (`experiments/exp-008-pit-chips-kelly-wf.md`) — Trials #14–#15 (`run_010`, `run_011`, `209` stocks + FinMind 7y chips, `2020–2023` Rolling WF): **PIT Dynamic Top-100 + `Trust_20D > 0` (`投信認養`) + `Inv-ATR`** achieves **`73.77%` WR, `68.10%` LB, `1.73` PF, `+11.07%` CAGR, `1.09` Sharpe, `-5.63%` MDD, `+4.13%` in 2022 Bear**; Logistic $\hat{\mu}$ & Breakout/Dual-OU Engine B rejected (`-20%` to `-26%` MDD).
+- [[exp-009-wave-compound-c0]] (`experiments/exp-009-wave-compound-c0.md`) — Trial #16 (`run_012`): Removing `EMA10/+2ATR` profit cap in favor of **`C0` (`3×33%`, Regime Chandelier `3.2/2.2 ATR`, `max_hold=60d`)** lifts `2019–2023` IS CAGR from `+9.3%` to **`+34.1%` (`+270.5%` total, `PF 2.12`, `Sharpe 1.18`, `2022 +2.6%`, `MDD -36.7%`)** and reaches **`195,225` NTD (`+95.2%`, `59.1%` WR, `PF 2.65`)** on 2026 `100k` causal replay.
+- [[exp-010-bear-pocket-reject]] (`experiments/exp-010-bear-pocket-reject.md`) — Trial #17 (`run_013`, **`REJECTED`**): Tested 6 narrow 1-slot Bear-Pocket (`20%–40%` breadth) leader overrides in `2019–2023` IS; sample size collapsed to `n=5–7` (`33.3%–42.9%` WR, LB `11.7%–18.6%`), `B1/B2/B3/B5` went `0/3` in `2022` (`+3.59% -> +0.91%`), `B6` turned `2022` negative (`-0.49%`), and `B4` relied on 1 trade (`6446`) while worsening MDD (`-37.9%`). Kept `Breadth >= 40%` lock unchanged.
+- [[exp-011-us-dual-market]] (`experiments/exp-011-us-dual-market.md`) — Trial #18 (`run_014`): US Equities `C0` (`PIT Top-100`, GICS `Sector >= 65%`, `ATR >= 1.5%`, `Breadth >= 40%`, `0` tax / `10bps` slip, Earnings Blackout) achieved `2019–2023` IS `+25.2%` CAGR (`PF 1.67, 2022 +5.56%`), One-Shot `2024–2026` OOS **`+30.96%` CAGR (`+120.81%`, WR `50.77%`, PF `2.58`, MDD `-24.02%`)**, and 2026 YTD `+52.10%`; full TW/US website toggle deployed.
+- [[exp-012-lw-sizing-reject]] (`experiments/exp-012-lw-sizing-reject.md`) — **`REJECTED / POLICY LOCK`**: Tested Relaxed Pullback (`CAGR 21.3%`), 20D Breakout (`-1.8%`), and `LW` Vol-Downweight (`TW 2026 +65.9% vs +95.2%`, `US 2026 +38.2% vs +52.1%`); reverted `paper_trader.py` to original `C0 3×33%` and locked user rule: never replace live strategy unless backtests strictly outperform & user explicitly approves.
+- [[paper-10day-journal]] (`experiments/paper-10day-journal.md`) — Live 10-day Taiwan paper-trading challenge daily equity snapshots, pre-armed next-day entry/exit rules, and autonomous stop-ratchet audit log.
+- [[paper-10day-journal-us]] (`experiments/paper-10day-journal-us.md`) — Live 10-day US Equities paper-trading challenge daily snapshots, earnings-blackout watchlist, and explicit daily stop/target audit log.
+
+## Screened Equities
+- [[top-qualified-tw]] (`stocks/top-qualified-tw.md`) — Top statistical leaders from Run 002 (`2454`, `3029`, `2330`, `3661`, `2303`, `3491`, `8046`).

@@ -1,0 +1,31 @@
+{
+  "window": "2019-01-01 ~ 2023-12-31",
+  "rule": "Sector_Rank>=0.65 & ATR%>=2.2% & (Breadth>=0.55 | (Ret60_Rank>=0.65 & Vol_Surge>=1.15))",
+  "overall": {
+    "n": 289,
+    "wins": 196,
+    "wr": 67.82,
+    "wilson_lb": 63.15,
+    "pf": 1.346,
+    "avg_pnl": 0.65,
+    "p_value": 0.0
+  },
+  "covid_2020": {
+    "n": 22,
+    "wins": 14,
+    "wr": 63.64,
+    "wilson_lb": 46.15,
+    "pf": 1.097,
+    "avg_pnl": 0.1,
+    "p_value": 0.14313936
+  },
+  "bear_2022": {
+    "n": 17,
+    "wins": 11,
+    "wr": 64.71,
+    "wilson_lb": 44.86,
+    "pf": 1.082,
+    "avg_pnl": 0.34,
+    "p_value": 0.16615295
+  }
+}

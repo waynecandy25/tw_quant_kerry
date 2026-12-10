@@ -1,0 +1,562 @@
+{
+  "in_sample_window": "2019-01-01 ~ 2023-12-31",
+  "top40_count": 40,
+  "non_top40_count": 58,
+  "non_top40_symbols": [
+    "3715",
+    "6488",
+    "3324",
+    "3231",
+    "6446",
+    "2059",
+    "2492",
+    "2357",
+    "3665",
+    "3374",
+    "4979",
+    "2466",
+    "2464",
+    "6285",
+    "2301",
+    "2313",
+    "2382",
+    "2449",
+    "6770",
+    "2412",
+    "3653",
+    "3481",
+    "2890",
+    "2892",
+    "2891",
+    "2409",
+    "2887",
+    "2882",
+    "6505",
+    "2881",
+    "3026",
+    "3163",
+    "2603",
+    "3406",
+    "2376",
+    "3006",
+    "4916",
+    "6199",
+    "3167",
+    "2615",
+    "3605",
+    "2379",
+    "2337",
+    "2049",
+    "6147",
+    "6526",
+    "1301",
+    "6510",
+    "6672",
+    "3035",
+    "6415",
+    "6690",
+    "1560",
+    "6531",
+    "6239",
+    "5490",
+    "4576",
+    "3704"
+  ],
+  "results": [
+    {
+      "label": "A. Top 40 Baseline (Short)",
+      "horizon": "short",
+      "slippage_bps": 15.0,
+      "symbols_count": 40,
+      "overall": {
+        "n": 253,
+        "wins": 165,
+        "wr": 65.22,
+        "wilson_lb": 60.15,
+        "pf": 1.195,
+        "avg_pnl": 0.32,
+        "p_value": 1e-06
+      },
+      "covid_2020": {
+        "n": 22,
+        "wins": 13,
+        "wr": 59.09,
+        "wilson_lb": 41.79,
+        "pf": 1.904,
+        "avg_pnl": 0.9,
+        "p_value": 0.261734
+      },
+      "bear_2022": {
+        "n": 16,
+        "wins": 9,
+        "wr": 56.25,
+        "wilson_lb": 36.46,
+        "pf": 0.595,
+        "avg_pnl": -0.93,
+        "p_value": 0.40181
+      }
+    },
+    {
+      "label": "B. Non-Top40 Rank 41-100 (Short)",
+      "horizon": "short",
+      "slippage_bps": 15.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 386,
+        "wins": 235,
+        "wr": 60.88,
+        "wilson_lb": 56.73,
+        "pf": 1.007,
+        "avg_pnl": 0.0,
+        "p_value": 1.1e-05
+      },
+      "covid_2020": {
+        "n": 33,
+        "wins": 23,
+        "wr": 69.7,
+        "wilson_lb": 55.46,
+        "pf": 0.928,
+        "avg_pnl": -0.18,
+        "p_value": 0.017541
+      },
+      "bear_2022": {
+        "n": 39,
+        "wins": 19,
+        "wr": 48.72,
+        "wilson_lb": 36.07,
+        "pf": 0.59,
+        "avg_pnl": -0.86,
+        "p_value": 0.625371
+      }
+    },
+    {
+      "label": "C. Non-Top40 + Hot Ret60>=65% (Short)",
+      "horizon": "short",
+      "slippage_bps": 15.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 197,
+        "wins": 126,
+        "wr": 63.96,
+        "wilson_lb": 58.18,
+        "pf": 1.098,
+        "avg_pnl": 0.2,
+        "p_value": 5.4e-05
+      },
+      "covid_2020": {
+        "n": 11,
+        "wins": 7,
+        "wr": 63.64,
+        "wilson_lb": 39.4,
+        "pf": 0.734,
+        "avg_pnl": -0.82,
+        "p_value": 0.274414
+      },
+      "bear_2022": {
+        "n": 30,
+        "wins": 15,
+        "wr": 50.0,
+        "wilson_lb": 35.62,
+        "pf": 0.714,
+        "avg_pnl": -0.61,
+        "p_value": 0.572232
+      }
+    },
+    {
+      "label": "D. Non-Top40 + Hot + Vol>=1.15 (Short)",
+      "horizon": "short",
+      "slippage_bps": 15.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 123,
+        "wins": 80,
+        "wr": 65.04,
+        "wilson_lb": 57.71,
+        "pf": 1.108,
+        "avg_pnl": 0.22,
+        "p_value": 0.000542
+      },
+      "covid_2020": {
+        "n": 5,
+        "wins": 3,
+        "wr": 60.0,
+        "wilson_lb": 27.25,
+        "pf": 0.646,
+        "avg_pnl": -1.62,
+        "p_value": 0.5
+      },
+      "bear_2022": {
+        "n": 20,
+        "wins": 12,
+        "wr": 60.0,
+        "wilson_lb": 41.85,
+        "pf": 0.908,
+        "avg_pnl": -0.08,
+        "p_value": 0.251722
+      }
+    },
+    {
+      "label": "E. All 100 + Hot + Vol>=1.15 (Short)",
+      "horizon": "short",
+      "slippage_bps": 15.0,
+      "symbols_count": 98,
+      "overall": {
+        "n": 208,
+        "wins": 136,
+        "wr": 65.38,
+        "wilson_lb": 59.79,
+        "pf": 1.086,
+        "avg_pnl": 0.18,
+        "p_value": 5e-06
+      },
+      "covid_2020": {
+        "n": 11,
+        "wins": 7,
+        "wr": 63.64,
+        "wilson_lb": 39.4,
+        "pf": 1.009,
+        "avg_pnl": -0.02,
+        "p_value": 0.274414
+      },
+      "bear_2022": {
+        "n": 27,
+        "wins": 18,
+        "wr": 66.67,
+        "wilson_lb": 50.84,
+        "pf": 1.382,
+        "avg_pnl": 0.66,
+        "p_value": 0.061039
+      }
+    },
+    {
+      "label": "F. All 100 + ATR%>=2.2% (Short)",
+      "horizon": "short",
+      "slippage_bps": 15.0,
+      "symbols_count": 98,
+      "overall": {
+        "n": 440,
+        "wins": 291,
+        "wr": 66.14,
+        "wilson_lb": 62.34,
+        "pf": 1.135,
+        "avg_pnl": 0.25,
+        "p_value": 0.0
+      },
+      "covid_2020": {
+        "n": 33,
+        "wins": 21,
+        "wr": 63.64,
+        "wilson_lb": 49.32,
+        "pf": 1.045,
+        "avg_pnl": 0.06,
+        "p_value": 0.081378
+      },
+      "bear_2022": {
+        "n": 35,
+        "wins": 22,
+        "wr": 62.86,
+        "wilson_lb": 48.96,
+        "pf": 0.802,
+        "avg_pnl": -0.46,
+        "p_value": 0.087733
+      }
+    },
+    {
+      "label": "G. Non-Top40 + ATR%>=2.2% (Short)",
+      "horizon": "short",
+      "slippage_bps": 15.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 227,
+        "wins": 148,
+        "wr": 65.2,
+        "wilson_lb": 59.85,
+        "pf": 1.065,
+        "avg_pnl": 0.12,
+        "p_value": 3e-06
+      },
+      "covid_2020": {
+        "n": 16,
+        "wins": 9,
+        "wr": 56.25,
+        "wilson_lb": 36.46,
+        "pf": 0.627,
+        "avg_pnl": -1.45,
+        "p_value": 0.40181
+      },
+      "bear_2022": {
+        "n": 22,
+        "wins": 14,
+        "wr": 63.64,
+        "wilson_lb": 46.15,
+        "pf": 0.857,
+        "avg_pnl": -0.3,
+        "p_value": 0.143139
+      }
+    },
+    {
+      "label": "H. Non-Top40 Stress 25bps Slip (Short)",
+      "horizon": "short",
+      "slippage_bps": 25.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 385,
+        "wins": 226,
+        "wr": 58.7,
+        "wilson_lb": 54.53,
+        "pf": 0.903,
+        "avg_pnl": -0.2,
+        "p_value": 0.000374
+      },
+      "covid_2020": {
+        "n": 33,
+        "wins": 22,
+        "wr": 66.67,
+        "wilson_lb": 52.36,
+        "pf": 0.815,
+        "avg_pnl": -0.45,
+        "p_value": 0.040072
+      },
+      "bear_2022": {
+        "n": 40,
+        "wins": 19,
+        "wr": 47.5,
+        "wilson_lb": 35.09,
+        "pf": 0.495,
+        "avg_pnl": -1.18,
+        "p_value": 0.682086
+      }
+    },
+    {
+      "label": "I. Non-Top40 Hot Stress 25bps (Short)",
+      "horizon": "short",
+      "slippage_bps": 25.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 196,
+        "wins": 125,
+        "wr": 63.78,
+        "wilson_lb": 57.98,
+        "pf": 1.01,
+        "avg_pnl": 0.01,
+        "p_value": 7e-05
+      },
+      "covid_2020": {
+        "n": 11,
+        "wins": 7,
+        "wr": 63.64,
+        "wilson_lb": 39.4,
+        "pf": 0.656,
+        "avg_pnl": -1.11,
+        "p_value": 0.274414
+      },
+      "bear_2022": {
+        "n": 30,
+        "wins": 15,
+        "wr": 50.0,
+        "wilson_lb": 35.62,
+        "pf": 0.638,
+        "avg_pnl": -0.81,
+        "p_value": 0.572232
+      }
+    },
+    {
+      "label": "J. Top 40 (Medium)",
+      "horizon": "medium",
+      "slippage_bps": 15.0,
+      "symbols_count": 40,
+      "overall": {
+        "n": 362,
+        "wins": 142,
+        "wr": 39.23,
+        "wilson_lb": 35.1,
+        "pf": 1.18,
+        "avg_pnl": 0.78,
+        "p_value": 0.999985
+      },
+      "covid_2020": {
+        "n": 18,
+        "wins": 12,
+        "wr": 66.67,
+        "wilson_lb": 47.31,
+        "pf": 10.109,
+        "avg_pnl": 7.5,
+        "p_value": 0.118942
+      },
+      "bear_2022": {
+        "n": 27,
+        "wins": 3,
+        "wr": 11.11,
+        "wilson_lb": 4.53,
+        "pf": 0.075,
+        "avg_pnl": -3.33,
+        "p_value": 0.999997
+      }
+    },
+    {
+      "label": "K. Non-Top40 Rank 41-100 (Medium)",
+      "horizon": "medium",
+      "slippage_bps": 15.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 527,
+        "wins": 215,
+        "wr": 40.8,
+        "wilson_lb": 37.33,
+        "pf": 0.942,
+        "avg_pnl": -0.16,
+        "p_value": 0.99999
+      },
+      "covid_2020": {
+        "n": 30,
+        "wins": 15,
+        "wr": 50.0,
+        "wilson_lb": 35.62,
+        "pf": 3.172,
+        "avg_pnl": 4.1,
+        "p_value": 0.572232
+      },
+      "bear_2022": {
+        "n": 61,
+        "wins": 17,
+        "wr": 27.87,
+        "wilson_lb": 19.52,
+        "pf": 0.327,
+        "avg_pnl": -1.97,
+        "p_value": 0.999868
+      }
+    },
+    {
+      "label": "L. Non-Top40 + Hot Ret60>=65% (Medium)",
+      "horizon": "medium",
+      "slippage_bps": 15.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 267,
+        "wins": 109,
+        "wr": 40.82,
+        "wilson_lb": 35.99,
+        "pf": 0.852,
+        "avg_pnl": -0.55,
+        "p_value": 0.998923
+      },
+      "covid_2020": {
+        "n": 19,
+        "wins": 10,
+        "wr": 52.63,
+        "wilson_lb": 34.67,
+        "pf": 3.453,
+        "avg_pnl": 4.1,
+        "p_value": 0.5
+      },
+      "bear_2022": {
+        "n": 42,
+        "wins": 13,
+        "wr": 30.95,
+        "wilson_lb": 20.67,
+        "pf": 0.393,
+        "avg_pnl": -1.68,
+        "p_value": 0.996042
+      }
+    },
+    {
+      "label": "M. Top 40 (Long)",
+      "horizon": "long",
+      "slippage_bps": 15.0,
+      "symbols_count": 40,
+      "overall": {
+        "n": 350,
+        "wins": 113,
+        "wr": 32.29,
+        "wilson_lb": 28.32,
+        "pf": 1.054,
+        "avg_pnl": 0.64,
+        "p_value": 1.0
+      },
+      "covid_2020": {
+        "n": 27,
+        "wins": 14,
+        "wr": 51.85,
+        "wilson_lb": 36.6,
+        "pf": 3.778,
+        "avg_pnl": 5.36,
+        "p_value": 0.5
+      },
+      "bear_2022": {
+        "n": 26,
+        "wins": 3,
+        "wr": 11.54,
+        "wilson_lb": 4.71,
+        "pf": 0.017,
+        "avg_pnl": -4.61,
+        "p_value": 0.999995
+      }
+    },
+    {
+      "label": "N. Non-Top40 Rank 41-100 (Long)",
+      "horizon": "long",
+      "slippage_bps": 15.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 492,
+        "wins": 173,
+        "wr": 35.16,
+        "wilson_lb": 31.71,
+        "pf": 1.207,
+        "avg_pnl": 1.16,
+        "p_value": 1.0
+      },
+      "covid_2020": {
+        "n": 41,
+        "wins": 16,
+        "wr": 39.02,
+        "wilson_lb": 27.55,
+        "pf": 3.696,
+        "avg_pnl": 6.58,
+        "p_value": 0.941362
+      },
+      "bear_2022": {
+        "n": 62,
+        "wins": 16,
+        "wr": 25.81,
+        "wilson_lb": 17.81,
+        "pf": 0.165,
+        "avg_pnl": -2.75,
+        "p_value": 0.999971
+      }
+    },
+    {
+      "label": "O. Non-Top40 + Hot Ret60>=65% (Long)",
+      "horizon": "long",
+      "slippage_bps": 15.0,
+      "symbols_count": 58,
+      "overall": {
+        "n": 292,
+        "wins": 98,
+        "wr": 33.56,
+        "wilson_lb": 29.19,
+        "pf": 1.185,
+        "avg_pnl": 1.27,
+        "p_value": 1.0
+      },
+      "covid_2020": {
+        "n": 29,
+        "wins": 12,
+        "wr": 41.38,
+        "wilson_lb": 27.71,
+        "pf": 3.817,
+        "avg_pnl": 6.7,
+        "p_value": 0.867535
+      },
+      "bear_2022": {
+        "n": 48,
+        "wins": 14,
+        "wr": 29.17,
+        "wilson_lb": 19.72,
+        "pf": 0.251,
+        "avg_pnl": -2.19,
+        "p_value": 0.998956
+      }
+    }
+  ]
+}

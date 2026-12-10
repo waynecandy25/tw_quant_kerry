@@ -1,0 +1,99 @@
+{
+  "initialized": true,
+  "market": "tw",
+  "currency": "NTD",
+  "initial_capital": 1000000.0,
+  "cash": 1000000.0,
+  "target_days": 10,
+  "odd_lot": true,
+  "strategy_mode": "wave_compound",
+  "max_positions": 3,
+  "max_per_sector": 2,
+  "top_n": 200,
+  "hot_sector_filter": true,
+  "fee_discount": 0.6,
+  "tax_rate": 0.003,
+  "slippage_bps": 10.0,
+  "started_at": "2026-12-09 22:42:29",
+  "last_updated": "2026-12-10 21:26:39",
+  "day_count": 2,
+  "status": "ACTIVE",
+  "latest_breadth_pct": 28.0,
+  "positions": [],
+  "trades": [],
+  "daily_snapshots": [
+    {
+      "date": "2026-12-09",
+      "timestamp": "2026-12-09 22:42:52",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "invested_value": 0.0,
+      "daily_return_pct": 0.0,
+      "cum_return_pct": 0.0,
+      "breadth_pct": 25.0,
+      "open_count": 0
+    },
+    {
+      "date": "2026-12-10",
+      "timestamp": "2026-12-10 21:26:39",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "invested_value": 0.0,
+      "daily_return_pct": 0.0,
+      "cum_return_pct": 0.0,
+      "breadth_pct": 28.0,
+      "open_count": 0,
+      "holdings": [],
+      "closed_trades": []
+    }
+  ],
+  "optimization_log": [
+    {
+      "timestamp": "2026-12-09 22:42:52",
+      "day_no": 1,
+      "breadth_pct": 25.0,
+      "equity": 1000000.0,
+      "cum_return_pct": 0.0,
+      "diagnosis": "收盤市場廣度偏弱（僅 25.0% 標的在 60MA 之上），低於 40% 安全門檻。",
+      "recommendation": "已自動封鎖明日新開多單，保留現金以複製 2022 空頭僅 -1.32% 回撤的防守表現。"
+    },
+    {
+      "timestamp": "2026-12-10 21:26:39",
+      "day_no": 2,
+      "breadth_pct": 28.0,
+      "equity": 1000000.0,
+      "cum_return_pct": 0.0,
+      "diagnosis": "收盤市場廣度偏弱（僅 28.0% 標的在 60MA 之上），低於 40% 安全門檻。",
+      "recommendation": "已自動封鎖明日新開多單，保留現金以複製 2022 空頭僅 -1.32% 回撤的防守表現。"
+    }
+  ],
+  "tomorrow_plan": {
+    "analysis_close_date": "2026-12-10",
+    "generated_at": "2026-12-10 21:26:39",
+    "market_breadth_pct": 28.0,
+    "allow_new_entries": false,
+    "bear_defense_active": true,
+    "trust_filter_active": true,
+    "buy_watchlist": [],
+    "exit_watch_rules": []
+  },
+  "summary": {
+    "equity": 1000000.0,
+    "cash": 1000000.0,
+    "invested_value": 0.0,
+    "realized_pnl": 0,
+    "unrealized_pnl": 0.0,
+    "cum_return_pct": 0.0,
+    "daily_return_pct": 0.0,
+    "win_rate_pct": 0.0,
+    "total_trades": 0,
+    "open_count": 0,
+    "days_completed": 2,
+    "target_days": 10,
+    "lw_risk": {
+      "ann_vol_pct": 0.0,
+      "diversification_ratio": 1.0,
+      "assets": 0
+    }
+  }
+}

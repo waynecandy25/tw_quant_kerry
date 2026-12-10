@@ -1,0 +1,47 @@
+{
+  "lock_version": "trial_15_pit_trust20_inv_atr",
+  "locked_at": "2026-12-09 22:06:06",
+  "config_hash": "f4ba40933579",
+  "spec_config": {
+    "pool": "PIT_Top100_from_200",
+    "sector_rank_min": 0.65,
+    "atr_pct_min": 0.022,
+    "breadth_bear_switch": 0.55,
+    "trust_20d_ratio_min": 0.0,
+    "max_per_sector": 2,
+    "sizing": "inv_atr_0.008",
+    "stop_mode": "close_t1_plus_catastrophe_3atr"
+  },
+  "daily_records": [
+    {
+      "date": "2026-12-09",
+      "timestamp": "2026-12-09 22:42:52",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "invested_value": 0.0,
+      "daily_return_pct": 0.0,
+      "cum_return_pct": 0.0,
+      "breadth_pct": 25.0,
+      "open_count": 0,
+      "watchlist_count": 0,
+      "watchlist_symbols": [],
+      "lw_ann_vol_pct": 0.0
+    },
+    {
+      "date": "2026-12-10",
+      "timestamp": "2026-12-10 21:26:39",
+      "equity": 1000000.0,
+      "cash": 1000000.0,
+      "invested_value": 0.0,
+      "daily_return_pct": 0.0,
+      "cum_return_pct": 0.0,
+      "breadth_pct": 28.0,
+      "open_count": 0,
+      "holdings": [],
+      "closed_trades": [],
+      "watchlist_count": 0,
+      "watchlist_symbols": [],
+      "lw_ann_vol_pct": 0.0
+    }
+  ]
+}

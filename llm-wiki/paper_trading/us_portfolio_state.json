@@ -1,0 +1,219 @@
+{
+  "initialized": true,
+  "market": "us",
+  "currency": "USD",
+  "initial_capital": 10000.0,
+  "cash": 6766.30396,
+  "target_days": 10,
+  "odd_lot": true,
+  "strategy_mode": "wave_compound",
+  "max_positions": 3,
+  "max_per_sector": 2,
+  "top_n": 180,
+  "hot_sector_filter": true,
+  "fee_discount": 0.0,
+  "tax_rate": 0.0,
+  "slippage_bps": 5.0,
+  "started_at": "2026-12-09 23:10:19",
+  "last_updated": "2026-12-10 23:27:23",
+  "auto_schedule_enabled": true,
+  "last_auto_market_date": null,
+  "last_auto_run_at": null,
+  "day_count": 2,
+  "status": "ACTIVE",
+  "latest_breadth_pct": 51.7,
+  "positions": [
+    {
+      "symbol": "NET",
+      "name": "Cloudflare",
+      "sector_code": "US_SOFT",
+      "sector_name": "軟體與雲端服務",
+      "shares": 9,
+      "entry_date": "2026-12-10",
+      "last_counted_date": "2026-12-10",
+      "entry_price": 359.3,
+      "current_price": 345.48,
+      "entry_cost": 3233.7,
+      "entry_atr": 24.75,
+      "trail_stop": 304.85,
+      "catastrophe_stop": 285.05,
+      "max_price_seen": 359.12,
+      "hold_days": 1,
+      "quote_time": "2026-12-10 23:27:06",
+      "stop_history": [
+        {
+          "time": "2026-12-10 21:25:09",
+          "old_stop": 304.85,
+          "new_stop": 304.85,
+          "reason": "依前日盤後預排進場（權重 33% · 緊急止血 285.05）"
+        }
+      ],
+      "market_value": 3109.0,
+      "unrealized_pnl": -124.0,
+      "unrealized_pct": -3.85,
+      "stop_distance_pct": 11.76,
+      "today_stop_price": 304.85,
+      "today_catastrophe_stop": 285.05,
+      "today_ratchet_trigger": 389.0,
+      "today_breakeven_price": 360.02,
+      "today_target_price": 0.0,
+      "today_trail_mult": 2.2
+    }
+  ],
+  "trades": [],
+  "daily_snapshots": [
+    {
+      "date": "2026-12-09",
+      "timestamp": "2026-12-09 23:10:35",
+      "equity": 10000.0,
+      "cash": 10000.0,
+      "invested_value": 0.0,
+      "daily_return_pct": 0.0,
+      "cum_return_pct": 0.0,
+      "breadth_pct": 53.9,
+      "open_count": 0
+    },
+    {
+      "date": "2026-12-10",
+      "timestamp": "2026-12-10 23:27:23",
+      "equity": 9876.0,
+      "cash": 6766.0,
+      "invested_value": 3109.0,
+      "daily_return_pct": -1.24,
+      "cum_return_pct": -1.24,
+      "breadth_pct": 51.7,
+      "open_count": 1,
+      "holdings": [
+        {
+          "symbol": "NET",
+          "name": "Cloudflare",
+          "shares": 9,
+          "entry_price": 359.3,
+          "current_price": 345.48,
+          "return_pct": -3.85
+        }
+      ],
+      "closed_trades": []
+    }
+  ],
+  "optimization_log": [
+    {
+      "timestamp": "2026-12-09 23:10:35",
+      "day_no": 1,
+      "breadth_pct": 53.9,
+      "equity": 10000.0,
+      "cum_return_pct": 0.0,
+      "diagnosis": "收盤市場廣度中性偏多（53.9% 標的在 60MA 之上），今日篩出 1 檔明日預備買進股。",
+      "recommendation": "已依據今日收盤結果預先設定明日進出場價格與動態棘輪停損線。"
+    },
+    {
+      "timestamp": "2026-12-10 21:25:09",
+      "day_no": 2,
+      "breadth_pct": 51.7,
+      "equity": 9913.0,
+      "cum_return_pct": -0.87,
+      "diagnosis": "收盤市場廣度中性偏多（51.7% 標的在 60MA 之上），今日篩出 0 檔明日預備買進股。",
+      "recommendation": "已依據今日收盤結果預先設定明日進出場價格與動態棘輪停損線。"
+    },
+    {
+      "timestamp": "2026-12-10 22:13:49",
+      "day_no": 2,
+      "breadth_pct": 51.7,
+      "equity": 9913.0,
+      "cum_return_pct": -0.87,
+      "diagnosis": "收盤市場廣度中性偏多（51.7% 標的在 60MA 之上），今日篩出 0 檔明日預備買進股。",
+      "recommendation": "已依據今日收盤結果預先設定明日進出場價格與動態棘輪停損線。"
+    }
+  ],
+  "tomorrow_plan": {
+    "analysis_close_date": "2026-12-09",
+    "generated_at": "2026-12-10 22:13:49",
+    "market_breadth_pct": 51.7,
+    "allow_new_entries": true,
+    "bear_defense_active": true,
+    "trust_filter_active": false,
+    "buy_watchlist": [],
+    "exit_watch_rules": [
+      {
+        "symbol": "NET",
+        "name": "Cloudflare",
+        "hold_days": 1,
+        "max_hold_days": 60,
+        "hard_stop_price": 304.85,
+        "catastrophe_stop_price": 285.05,
+        "ratchet_trigger_price": 389.0,
+        "breakeven_lock_price": 360.38,
+        "target_profit_price": 0.0,
+        "ema10_revert_price": 0.0,
+        "rule_summary": "收盤跌破 304.85 停損（盤中 -3ATR 285.05 急崩止血）｜收盤突破 389.00 保本至 360.38｜不設停利上限・最高點回落 3.2/2.2 ATR 移動棘輪追蹤｜滿 60 天換血"
+      }
+    ]
+  },
+  "summary": {
+    "equity": 9876.0,
+    "cash": 6766.0,
+    "invested_value": 3109.0,
+    "realized_pnl": 0,
+    "unrealized_pnl": -124.0,
+    "cum_return_pct": -1.24,
+    "daily_return_pct": -1.24,
+    "win_rate_pct": 0.0,
+    "total_trades": 0,
+    "open_count": 1,
+    "days_completed": 2,
+    "target_days": 10,
+    "statistical_audit": {
+      "total_trades": 0,
+      "wins": 0,
+      "win_rate_pct": 0.0,
+      "wilson_lb_pct": 0.0,
+      "binomial_p_value": 1.0,
+      "mean_return_pct": 0.0,
+      "std_return_pct": 0.0,
+      "t_stat": 0.0,
+      "t_p_value": 1.0,
+      "fdr_p_value": 1.0,
+      "total_trials": 19,
+      "boot_ci_low_pct": 0.0,
+      "boot_ci_high_pct": 0.0,
+      "significant_at_5pct": false
+    },
+    "sealed_oos_benchmark": {
+      "market": "us",
+      "period": "2024-01-01 ~ 2026-12-09",
+      "cagr_pct": 25.24,
+      "sharpe": 1.03,
+      "max_drawdown_pct": -23.03,
+      "win_rate_pct": 50.77,
+      "profit_factor": 2.3,
+      "total_trades": 65,
+      "wins": 33,
+      "wilson_lb_pct": 40.74,
+      "binomial_p_value": 0.5,
+      "mean_return_pct": 4.356,
+      "std_return_pct": 17.249,
+      "t_stat": 2.036,
+      "t_p_value": 0.02295,
+      "fdr_p_value": 0.436058,
+      "total_trials": 19,
+      "boot_ci_low_pct": 0.341,
+      "boot_ci_high_pct": 8.97,
+      "significant_at_5pct": true
+    },
+    "lw_risk": {
+      "ann_vol_pct": 24.58,
+      "diversification_ratio": 1.0,
+      "assets": 1
+    }
+  },
+  "auto_schedule": {
+    "enabled": true,
+    "market_tz": "America/New_York",
+    "trigger_local": "16:20 EST/EDT",
+    "next_run_taipei": "2026-12-11 05:20",
+    "is_market_open_now": true,
+    "should_run_post_close": false,
+    "last_auto_market_date": null,
+    "last_auto_run_at": null
+  }
+}

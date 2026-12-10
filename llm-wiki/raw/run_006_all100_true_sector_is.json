@@ -1,0 +1,343 @@
+{
+  "sector_counts": {
+    "03": 2,
+    "05": 4,
+    "08": 1,
+    "28": 20,
+    "25": 9,
+    "24": 28,
+    "31": 5,
+    "27": 9,
+    "26": 5,
+    "30": 3,
+    "15": 2,
+    "17": 6,
+    "20": 1,
+    "22": 1,
+    "23": 1,
+    "36": 1
+  },
+  "valid_sectors": [
+    "05",
+    "17",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "30",
+    "31"
+  ],
+  "results": [
+    {
+      "label": "1. Top 40 Only (Short Baseline)",
+      "horizon": "short",
+      "overall": {
+        "n": 253,
+        "wins": 165,
+        "wr": 65.22,
+        "wilson_lb": 60.15,
+        "pf": 1.195,
+        "avg_pnl": 0.32,
+        "p_value": 1e-06
+      },
+      "covid_2020": {
+        "n": 22,
+        "wins": 13,
+        "wr": 59.09,
+        "wilson_lb": 41.79,
+        "pf": 1.904,
+        "avg_pnl": 0.9,
+        "p_value": 0.261734
+      },
+      "bear_2022": {
+        "n": 16,
+        "wins": 9,
+        "wr": 56.25,
+        "wilson_lb": 36.46,
+        "pf": 0.595,
+        "avg_pnl": -0.93,
+        "p_value": 0.40181
+      }
+    },
+    {
+      "label": "2. All 98 Liquid (No Filter, Short)",
+      "horizon": "short",
+      "overall": {
+        "n": 639,
+        "wins": 400,
+        "wr": 62.6,
+        "wilson_lb": 59.4,
+        "pf": 1.085,
+        "avg_pnl": 0.13,
+        "p_value": 0.0
+      },
+      "covid_2020": {
+        "n": 55,
+        "wins": 36,
+        "wr": 65.45,
+        "wilson_lb": 54.41,
+        "pf": 1.16,
+        "avg_pnl": 0.25,
+        "p_value": 0.015014
+      },
+      "bear_2022": {
+        "n": 55,
+        "wins": 28,
+        "wr": 50.91,
+        "wilson_lb": 40.04,
+        "pf": 0.591,
+        "avg_pnl": -0.88,
+        "p_value": 0.5
+      }
+    },
+    {
+      "label": "3. All 98 + Stock Ret60>=65% (Includes Top40)",
+      "horizon": "short",
+      "overall": {
+        "n": 355,
+        "wins": 232,
+        "wr": 65.35,
+        "wilson_lb": 61.1,
+        "pf": 1.119,
+        "avg_pnl": 0.25,
+        "p_value": 0.0
+      },
+      "covid_2020": {
+        "n": 22,
+        "wins": 14,
+        "wr": 63.64,
+        "wilson_lb": 46.15,
+        "pf": 0.997,
+        "avg_pnl": -0.02,
+        "p_value": 0.143139
+      },
+      "bear_2022": {
+        "n": 41,
+        "wins": 23,
+        "wr": 56.1,
+        "wilson_lb": 43.37,
+        "pf": 0.84,
+        "avg_pnl": -0.3,
+        "p_value": 0.266355
+      }
+    },
+    {
+      "label": "4. All 98 + True Hot Sector >=65% (Includes Top40)",
+      "horizon": "short",
+      "overall": {
+        "n": 393,
+        "wins": 253,
+        "wr": 64.38,
+        "wilson_lb": 60.32,
+        "pf": 1.17,
+        "avg_pnl": 0.28,
+        "p_value": 0.0
+      },
+      "covid_2020": {
+        "n": 27,
+        "wins": 16,
+        "wr": 59.26,
+        "wilson_lb": 43.56,
+        "pf": 1.015,
+        "avg_pnl": -0.05,
+        "p_value": 0.221034
+      },
+      "bear_2022": {
+        "n": 34,
+        "wins": 18,
+        "wr": 52.94,
+        "wilson_lb": 39.17,
+        "pf": 0.633,
+        "avg_pnl": -0.86,
+        "p_value": 0.432083
+      }
+    },
+    {
+      "label": "5. All 98 + Hot Sector >=65% & Stock>=50%",
+      "horizon": "short",
+      "overall": {
+        "n": 322,
+        "wins": 212,
+        "wr": 65.84,
+        "wilson_lb": 61.38,
+        "pf": 1.185,
+        "avg_pnl": 0.32,
+        "p_value": 0.0
+      },
+      "covid_2020": {
+        "n": 19,
+        "wins": 13,
+        "wr": 68.42,
+        "wilson_lb": 49.55,
+        "pf": 1.161,
+        "avg_pnl": 0.29,
+        "p_value": 0.083534
+      },
+      "bear_2022": {
+        "n": 31,
+        "wins": 15,
+        "wr": 48.39,
+        "wilson_lb": 34.36,
+        "pf": 0.612,
+        "avg_pnl": -1.03,
+        "p_value": 0.63995
+      }
+    },
+    {
+      "label": "6. All 98 + Hot Sector >=65% & ATR%>=2.2%",
+      "horizon": "short",
+      "overall": {
+        "n": 306,
+        "wins": 204,
+        "wr": 66.67,
+        "wilson_lb": 62.1,
+        "pf": 1.205,
+        "avg_pnl": 0.39,
+        "p_value": 0.0
+      },
+      "covid_2020": {
+        "n": 21,
+        "wins": 13,
+        "wr": 61.9,
+        "wilson_lb": 44.08,
+        "pf": 1.048,
+        "avg_pnl": 0.0,
+        "p_value": 0.191655
+      },
+      "bear_2022": {
+        "n": 21,
+        "wins": 12,
+        "wr": 57.14,
+        "wilson_lb": 39.59,
+        "pf": 0.67,
+        "avg_pnl": -1.0,
+        "p_value": 0.331812
+      }
+    },
+    {
+      "label": "7. All 98 + ATR%>=2.2% (Pure Vol Filter)",
+      "horizon": "short",
+      "overall": {
+        "n": 440,
+        "wins": 291,
+        "wr": 66.14,
+        "wilson_lb": 62.34,
+        "pf": 1.135,
+        "avg_pnl": 0.25,
+        "p_value": 0.0
+      },
+      "covid_2020": {
+        "n": 33,
+        "wins": 21,
+        "wr": 63.64,
+        "wilson_lb": 49.32,
+        "pf": 1.045,
+        "avg_pnl": 0.06,
+        "p_value": 0.081378
+      },
+      "bear_2022": {
+        "n": 35,
+        "wins": 22,
+        "wr": 62.86,
+        "wilson_lb": 48.96,
+        "pf": 0.802,
+        "avg_pnl": -0.46,
+        "p_value": 0.087733
+      }
+    },
+    {
+      "label": "8. All 98 + Hybrid (ATR>=2.2%, Bear=>Hot+Vol)",
+      "horizon": "short",
+      "overall": {
+        "n": 427,
+        "wins": 281,
+        "wr": 65.81,
+        "wilson_lb": 61.94,
+        "pf": 1.128,
+        "avg_pnl": 0.24,
+        "p_value": 0.0
+      },
+      "covid_2020": {
+        "n": 33,
+        "wins": 21,
+        "wr": 63.64,
+        "wilson_lb": 49.32,
+        "pf": 1.045,
+        "avg_pnl": 0.06,
+        "p_value": 0.081378
+      },
+      "bear_2022": {
+        "n": 26,
+        "wins": 15,
+        "wr": 57.69,
+        "wilson_lb": 41.78,
+        "pf": 0.738,
+        "avg_pnl": -0.58,
+        "p_value": 0.278599
+      }
+    },
+    {
+      "label": "9. All 98 + True Hot Sector >=65% (Medium)",
+      "horizon": "medium",
+      "overall": {
+        "n": 543,
+        "wins": 227,
+        "wr": 41.8,
+        "wilson_lb": 38.37,
+        "pf": 1.251,
+        "avg_pnl": 0.75,
+        "p_value": 0.999944
+      },
+      "covid_2020": {
+        "n": 28,
+        "wins": 15,
+        "wr": 53.57,
+        "wilson_lb": 38.45,
+        "pf": 3.124,
+        "avg_pnl": 4.63,
+        "p_value": 0.425277
+      },
+      "bear_2022": {
+        "n": 51,
+        "wins": 10,
+        "wr": 19.61,
+        "wilson_lb": 12.1,
+        "pf": 0.207,
+        "avg_pnl": -2.23,
+        "p_value": 0.999998
+      }
+    },
+    {
+      "label": "10. All 98 + True Hot Sector >=65% (Long)",
+      "horizon": "long",
+      "overall": {
+        "n": 555,
+        "wins": 193,
+        "wr": 34.77,
+        "wilson_lb": 31.53,
+        "pf": 1.15,
+        "avg_pnl": 0.95,
+        "p_value": 1.0
+      },
+      "covid_2020": {
+        "n": 46,
+        "wins": 22,
+        "wr": 47.83,
+        "wilson_lb": 36.17,
+        "pf": 3.815,
+        "avg_pnl": 6.22,
+        "p_value": 0.670631
+      },
+      "bear_2022": {
+        "n": 57,
+        "wins": 11,
+        "wr": 19.3,
+        "wilson_lb": 12.17,
+        "pf": 0.143,
+        "avg_pnl": -2.91,
+        "p_value": 1.0
+      }
+    }
+  ]
+}

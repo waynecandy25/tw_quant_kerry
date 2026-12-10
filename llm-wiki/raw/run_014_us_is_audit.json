@@ -1,0 +1,127 @@
+[
+  {
+    "label": "US_V0_Defensive_5xInvATR",
+    "metrics": {
+      "final_equity": 119708.64,
+      "total_return_pct": 19.71,
+      "cagr_pct": 4.41,
+      "annual_vol_pct": 11.52,
+      "sharpe": 0.43,
+      "sortino": 0.5,
+      "calmar": 0.26,
+      "max_drawdown_pct": -16.93,
+      "win_rate_pct": 68.4,
+      "profit_factor": 1.18,
+      "total_trades": 288,
+      "avg_hold_days": 4.8,
+      "avg_capital_utilization_pct": 27.7
+    },
+    "years": {
+      "2019": 0.0,
+      "2020": 22.94,
+      "2021": -3.99,
+      "2022": -6.26,
+      "2023": 8.18
+    }
+  },
+  {
+    "label": "US_C0_Wave_PurePrice",
+    "metrics": {
+      "final_equity": 255351.8,
+      "total_return_pct": 155.35,
+      "cagr_pct": 25.21,
+      "annual_vol_pct": 25.22,
+      "sharpe": 1.02,
+      "sortino": 1.2,
+      "calmar": 0.96,
+      "max_drawdown_pct": -26.29,
+      "win_rate_pct": 43.59,
+      "profit_factor": 1.67,
+      "total_trades": 78,
+      "avg_hold_days": 24.6,
+      "avg_capital_utilization_pct": 62.8
+    },
+    "years": {
+      "2019": 0.0,
+      "2020": 42.43,
+      "2021": 78.1,
+      "2022": 5.56,
+      "2023": -4.64
+    }
+  },
+  {
+    "label": "US_C1_Wave_CMF20_0.02",
+    "metrics": {
+      "final_equity": 185717.55,
+      "total_return_pct": 85.72,
+      "cagr_pct": 16.0,
+      "annual_vol_pct": 25.11,
+      "sharpe": 0.72,
+      "sortino": 0.82,
+      "calmar": 0.53,
+      "max_drawdown_pct": -30.45,
+      "win_rate_pct": 39.47,
+      "profit_factor": 1.39,
+      "total_trades": 76,
+      "avg_hold_days": 24.2,
+      "avg_capital_utilization_pct": 60.4
+    },
+    "years": {
+      "2019": 0.0,
+      "2020": 28.42,
+      "2021": 59.27,
+      "2022": 3.63,
+      "2023": -12.38
+    }
+  },
+  {
+    "label": "US_C2_Wave_CMF20_0.00",
+    "metrics": {
+      "final_equity": 193274.9,
+      "total_return_pct": 93.27,
+      "cagr_pct": 17.12,
+      "annual_vol_pct": 25.24,
+      "sharpe": 0.75,
+      "sortino": 0.87,
+      "calmar": 0.65,
+      "max_drawdown_pct": -26.29,
+      "win_rate_pct": 37.97,
+      "profit_factor": 1.42,
+      "total_trades": 79,
+      "avg_hold_days": 23.9,
+      "avg_capital_utilization_pct": 61.7
+    },
+    "years": {
+      "2019": 0.0,
+      "2020": 28.42,
+      "2021": 55.38,
+      "2022": 3.62,
+      "2023": -6.52
+    }
+  },
+  {
+    "label": "US_C3_Wave_CMF0_Brd35",
+    "metrics": {
+      "final_equity": 192748.25,
+      "total_return_pct": 92.75,
+      "cagr_pct": 17.04,
+      "annual_vol_pct": 25.48,
+      "sharpe": 0.75,
+      "sortino": 0.86,
+      "calmar": 0.59,
+      "max_drawdown_pct": -28.87,
+      "win_rate_pct": 38.75,
+      "profit_factor": 1.42,
+      "total_trades": 80,
+      "avg_hold_days": 23.9,
+      "avg_capital_utilization_pct": 62.6
+    },
+    "years": {
+      "2019": 0.0,
+      "2020": 28.42,
+      "2021": 55.38,
+      "2022": 2.92,
+      "2023": -6.15
+    }
+  }
+]

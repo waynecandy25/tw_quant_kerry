@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-09",
+  "timestamp": "2026-12-09 22:42:52",
+  "equity": 1000000.0,
+  "cash": 1000000.0,
+  "invested_value": 0.0,
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "breadth_pct": 25.0,
+  "open_count": 0
+}

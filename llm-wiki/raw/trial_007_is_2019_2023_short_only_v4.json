@@ -1,0 +1,154 @@
+{
+  "trial_name": "is_2019_2023_short_only_v4",
+  "phase": "IN_SAMPLE_ONLY",
+  "universe_count": 39,
+  "conservative_costs": {
+    "fee_discount": 0.6,
+    "tax_rate": 0.003,
+    "slippage_bps": 15.0
+  },
+  "rule_justifications": {
+    "drift_filter": "EMA_20 > EMA_60 & SMA_120 slope > 0: 對應台股投信與外資數週至數月的連續建倉漂移，順主趨勢做回檔避免逆勢接刀。",
+    "ou_pullback": "Z_5 <= -0.75 | RSI_3 <= 35: 短線散戶獲利了結或隔日沖賣壓造成的短期負偏離，在主趨勢向上時具備均值回歸條件勝率。",
+    "stabilized_bar": "Close >= Open 或收盤位置 >= 55%: 確認當日收盤前已有實質買盤吸收賣壓，避免在無承接的連續長黑中進場。",
+    "efficiency_ratio": "ER_20 >= 0.20 (短線): 排除高低震盪無方向性的盤整絞肉盤，減少被 0.77% 保守摩擦成本來回磨損。",
+    "breakeven_ratchet": "浮盈達觸發倍數 ATR 後將停損鎖在進場成本+雙邊稅費滑價之上: 防止已獲利部位在震盪中回吐成虧損單。",
+    "market_breadth_gate": "全市場站上 60 日均線家數比例 >= 40%: 避免在 2022 系統性空頭與外資全面提款期間逆勢接刀，將資金保留至廣度修復。",
+    "conservative_costs": "手續費 6 折 + 0.3% 證交稅 + 單邊 15 bps 買賣價差/滑價（雙邊總成本約 0.77%），確保策略不是靠低估成本製造假象。"
+  },
+  "full_in_sample": {
+    "window": "2019-01-01 ~ 2023-12-31",
+    "horizons": [
+      {
+        "horizon": "short",
+        "label": "短線 OU 均值回歸 (3-10日)",
+        "total_trades": 254,
+        "sample_adequate": true,
+        "win_rate_pct": 66.54,
+        "wilson_lb_pct": 61.51,
+        "binomial_p_value": 0.0,
+        "profit_factor": 1.27,
+        "avg_hold_days": 5.4
+      },
+      {
+        "horizon": "medium",
+        "label": "中線多頭回踩續攻 (10-30日)",
+        "total_trades": 351,
+        "sample_adequate": true,
+        "win_rate_pct": 40.46,
+        "wilson_lb_pct": 36.24,
+        "binomial_p_value": 0.999864,
+        "profit_factor": 1.29,
+        "avg_hold_days": 12.2
+      },
+      {
+        "horizon": "long",
+        "label": "長線結構趨勢棘輪 (30-80日)",
+        "total_trades": 334,
+        "sample_adequate": true,
+        "win_rate_pct": 33.53,
+        "wilson_lb_pct": 29.43,
+        "binomial_p_value": 1.0,
+        "profit_factor": 1.19,
+        "avg_hold_days": 20.1
+      }
+    ]
+  },
+  "bad_weather_2020_covid": {
+    "window": "2020-01-01 ~ 2020-06-30",
+    "horizons": [
+      {
+        "horizon": "short",
+        "label": "短線 OU 均值回歸 (3-10日)",
+        "total_trades": 17,
+        "sample_adequate": false,
+        "win_rate_pct": 58.82,
+        "wilson_lb_pct": 39.33,
+        "binomial_p_value": 0.314529,
+        "profit_factor": 1.5,
+        "avg_hold_days": 5.1
+      },
+      {
+        "horizon": "medium",
+        "label": "中線多頭回踩續攻 (10-30日)",
+        "total_trades": 11,
+        "sample_adequate": false,
+        "win_rate_pct": 72.73,
+        "wilson_lb_pct": 47.95,
+        "binomial_p_value": 0.113281,
+        "profit_factor": 21.37,
+        "avg_hold_days": 11.8
+      },
+      {
+        "horizon": "long",
+        "label": "長線結構趨勢棘輪 (30-80日)",
+        "total_trades": 14,
+        "sample_adequate": false,
+        "win_rate_pct": 21.43,
+        "wilson_lb_pct": 8.91,
+        "binomial_p_value": 0.99353,
+        "profit_factor": 0.46,
+        "avg_hold_days": 8.5
+      }
+    ]
+  },
+  "bad_weather_2022_bear": {
+    "window": "2022-01-01 ~ 2022-10-31",
+    "horizons": [
+      {
+        "horizon": "short",
+        "label": "短線 OU 均值回歸 (3-10日)",
+        "total_trades": 18,
+        "sample_adequate": false,
+        "win_rate_pct": 61.11,
+        "wilson_lb_pct": 41.98,
+        "binomial_p_value": 0.240341,
+        "profit_factor": 0.78,
+        "avg_hold_days": 5.2
+      },
+      {
+        "horizon": "medium",
+        "label": "中線多頭回踩續攻 (10-30日)",
+        "total_trades": 25,
+        "sample_adequate": false,
+        "win_rate_pct": 8.0,
+        "wilson_lb_pct": 2.68,
+        "binomial_p_value": 0.999999,
+        "profit_factor": 0.1,
+        "avg_hold_days": 6.5
+      },
+      {
+        "horizon": "long",
+        "label": "長線結構趨勢棘輪 (30-80日)",
+        "total_trades": 23,
+        "sample_adequate": false,
+        "win_rate_pct": 8.7,
+        "wilson_lb_pct": 2.92,
+        "binomial_p_value": 0.999997,
+        "profit_factor": 0.05,
+        "avg_hold_days": 8.7
+      }
+    ]
+  },
+  "bad_weather_2022_portfolio": {
+    "return_pct": -0.74,
+    "max_drawdown_pct": -1.32
+  },
+  "in_sample_walkforward_portfolio": {
+    "final_equity": 1154790.0,
+    "total_return_pct": 15.48,
+    "cagr_pct": 4.05,
+    "annual_vol_pct": 5.51,
+    "sharpe": 0.77,
+    "sortino": 0.62,
+    "calmar": 0.57,
+    "max_drawdown_pct": -7.15,
+    "win_rate_pct": 70.77,
+    "profit_factor": 1.55,
+    "total_trades": 65,
+    "avg_hold_days": 4.6,
+    "avg_capital_utilization_pct": 6.7
+  },
+  "config_hash": "8bf9894cebb0",
+  "cumulative_trial_no": 7
+}

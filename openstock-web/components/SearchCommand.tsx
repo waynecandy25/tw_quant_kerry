@@ -1,0 +1,246 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { CommandDialog, CommandEmpty, CommandInput, CommandList } from "@/components/ui/command"
+import { ArrowUpRight, Loader2, Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { useTranslations } from "next-intl";
+import { searchStocks } from "@/lib/actions/finnhub.actions";
+import { addSymbolToList } from "@/lib/actions/watchlist-lists.actions";
+import { useDebounce } from "@/hooks/useDebounce";
+import { cn } from "@/lib/utils";
+import { useMarketScope } from "@/components/quant/MarketScopeProvider";
+import { TW_STOCK_CATALOG, US_STOCK_CATALOG, isSymbolInMarket, isTaiwanSymbol } from "@/lib/tw-quant";
+
+const OPEN_SEARCH_EVENT = 'open-search';
+
+// One palette is mounted in the app shell, so a request to file results into a named list has to
+// travel with the open event rather than through props.
+type ListTarget = { id: string; name: string };
+let requestedList: ListTarget | null = null;
+
+// Any button can open the one palette mounted in the app shell.
+export const openSearch = () => window.dispatchEvent(new Event(OPEN_SEARCH_EVENT));
+
+// Opens the same palette in "add to this list" mode: each result gets an Add button and nothing is
+// added to the starred watchlist.
+export const openSearchForList = (id: string, name: string) => {
+    requestedList = { id, name };
+    window.dispatchEvent(new Event(OPEN_SEARCH_EVENT));
+};
+
+export const SearchButton = ({ children, className }: { children: React.ReactNode; className?: string }) => (
+    <button type="button" onClick={openSearch} className={className}>{children}</button>
+);
+
+export default function SearchCommand({ initialStocks }: { initialStocks: StockWithWatchlistStatus[] }) {
+    const router = useRouter();
+    const t = useTranslations('SearchCommand');
+    const { market } = useMarketScope();
+    const isUs = market === 'us';
+    const baseCatalog: StockWithWatchlistStatus[] = (isUs ? US_STOCK_CATALOG : TW_STOCK_CATALOG).map((s) => ({
+        symbol: s.symbol,
+        name: s.name,
+        exchange: s.exchange,
+        type: isUs ? 'US Stock' : 'TW Stock',
+        isInWatchlist: initialStocks.some((x) => x.symbol === s.symbol && x.isInWatchlist),
+    }));
+    const scopedInitial = initialStocks.filter((s) => isSymbolInMarket(s.symbol, market));
+    const defaultStocks = scopedInitial.length > 0 ? scopedInitial : baseCatalog;
+
+    const [open, setOpen] = useState(false)
+    const [searchTerm, setSearchTerm] = useState("")
+    const [loading, setLoading] = useState(false)
+    const [stocks, setStocks] = useState<StockWithWatchlistStatus[]>(defaultStocks);
+    // Set only when a named list asked for the palette, so the default behaviour is untouched.
+    const [listTarget, setListTarget] = useState<ListTarget | null>(null);
+    const [adding, setAdding] = useState<string | null>(null);
+    // The palette starts closed, so render it only after hydration (avoids Radix id mismatches)
+    const [mounted, setMounted] = useState(false);
+    useEffect(() => setMounted(true), []);
+
+    useEffect(() => {
+        if (!searchTerm.trim()) {
+            setStocks(defaultStocks);
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [market]);
+
+    const isSearchMode = !!searchTerm.trim();
+    const displayStocks = isSearchMode ? stocks : stocks?.slice(0, 10);
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+                e.preventDefault()
+                // The shortcut is always a plain search; it bypasses onOpenChange, so clear the target here.
+                setListTarget(null)
+                setOpen(v => !v)
+            }
+        }
+        const onOpen = () => {
+            // Read once, then clear: a later plain open must not keep adding to the old list.
+            setListTarget(requestedList);
+            requestedList = null;
+            setOpen(true);
+        }
+        window.addEventListener("keydown", onKeyDown)
+        window.addEventListener(OPEN_SEARCH_EVENT, onOpen)
+        return () => {
+            window.removeEventListener("keydown", onKeyDown)
+            window.removeEventListener(OPEN_SEARCH_EVENT, onOpen)
+        }
+    }, [])
+
+    const handleSearch = async () => {
+        const q = searchTerm.trim();
+        if (!q) return setStocks(defaultStocks);
+
+        setLoading(true);
+        try {
+            const qLower = q.toLowerCase();
+            const qUpper = q.toUpperCase();
+            const localMatches = defaultStocks.filter(
+                (s) => s.symbol.toLowerCase().includes(qLower) || s.name.toLowerCase().includes(qLower),
+            );
+            let combined = [...localMatches];
+            if (isUs) {
+                const remote = await searchStocks(q).catch(() => []);
+                for (const r of remote) {
+                    if (isSymbolInMarket(r.symbol, 'us') && !combined.some((x) => x.symbol === r.symbol)) {
+                        combined.push(r);
+                    }
+                }
+            }
+            const directValid = isUs
+                ? (/^[A-Z]{1,5}([.-][A-Z])?$/.test(qUpper) && !isTaiwanSymbol(qUpper))
+                : isTaiwanSymbol(qUpper);
+            if (directValid && !combined.some((x) => x.symbol === qUpper)) {
+                combined.unshift({
+                    symbol: qUpper,
+                    name: isUs ? `${qUpper} (直接分析美股代號)` : `${qUpper} (直接分析台股代號)`,
+                    exchange: isUs ? 'US' : 'TWSE/TPEx',
+                    type: isUs ? 'US Stock' : 'TW Stock',
+                    isInWatchlist: false,
+                });
+            }
+            setStocks(combined);
+        } catch {
+            setStocks([]);
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    const debouncedSearch = useDebounce(handleSearch, 300);
+
+    useEffect(() => {
+        debouncedSearch();
+    }, [debouncedSearch, searchTerm]);
+
+    const handleSelectStock = () => {
+        setOpen(false);
+        setSearchTerm("");
+        setStocks(defaultStocks);
+    }
+
+    const addToList = async (stock: StockWithWatchlistStatus) => {
+        if (!listTarget || adding) return;
+        setAdding(stock.symbol);
+        try {
+            const result = await addSymbolToList(listTarget.id, stock.symbol, stock.name);
+            if ('error' in result) {
+                toast.error(result.error);
+                return;
+            }
+            toast.success(t('addedToList', { symbol: stock.symbol, list: listTarget.name }));
+            // The palette stays open so several stocks can be filed in one go.
+            router.refresh();
+        } catch {
+            toast.error(t('addFailed'));
+        } finally {
+            setAdding(null);
+        }
+    };
+
+    if (!mounted) return null;
+
+    return (
+        <CommandDialog
+            open={open}
+            onOpenChange={(next) => {
+                setOpen(next);
+                if (!next) setListTarget(null);
+            }}
+            title={isUs ? '快速搜尋美股' : '快速搜尋台股'}
+            description={isUs ? '輸入美股代號（如 NVDA、AAPL）或公司名稱...' : '輸入台股代號（如 2330、6515）或公司名稱...'}
+            className="search-dialog"
+        >
+            <div className="search-field">
+                <CommandInput
+                    value={searchTerm}
+                    onValueChange={setSearchTerm}
+                    placeholder={listTarget ? t('listPlaceholder', { list: listTarget.name }) : (isUs ? '輸入美股代號或名稱（例如 NVDA、MSFT）' : '輸入台股代號或名稱（例如 2330、聯發科）')}
+                    className="search-input"
+                />
+                {loading && <Loader2 className="search-loader" />}
+            </div>
+            <CommandList className="search-list">
+                {loading ? (
+                    <CommandEmpty className="search-list-empty">{t('searching')}</CommandEmpty>
+                ) : displayStocks?.length === 0 ? (
+                    <div className="search-list-indicator">
+                        {isSearchMode ? t('noMatch', { query: searchTerm.trim() }) : t('noStocks')}
+                    </div>
+                ) : (
+                    <ul>
+                        <li className="search-count">
+                            {listTarget
+                                ? t.rich('addingTo', { list: listTarget.name, name: (chunks) => <span className="font-semibold">{chunks}</span> })
+                                : isSearchMode ? '搜尋結果' : (isUs ? '熱門美股' : '熱門台股')}
+                            <span className="num"> · {displayStocks?.length || 0}</span>
+                        </li>
+                        {displayStocks?.map((stock) => (
+                            <li key={stock.symbol} className={cn('search-item', listTarget && 'flex items-center gap-1 pe-2')}>
+                                <Link
+                                    href={`/stocks/${stock.symbol}`}
+                                    onClick={(e) => {
+                                        // In list mode the row files the stock instead of navigating:
+                                        // the prompt says "add", and the row is the biggest target.
+                                        // A modified click is still a request to open the stock.
+                                        if (listTarget) {
+                                            if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                                            e.preventDefault();
+                                            addToList(stock);
+                                            return;
+                                        }
+                                        handleSelectStock();
+                                    }}
+                                    className={cn('search-item-link group', listTarget && 'min-w-0 flex-1')}
+                                >
+                                    <span className="mono w-20 shrink-0 text-[13px] font-semibold text-brand-ink truncate">{stock.symbol}</span>
+                                    <span className="search-item-name flex-1">{stock.name}</span>
+                                    <span className="hidden sm:block text-xs text-faint truncate max-w-40">{[stock.exchange, stock.type].filter(Boolean).join(' · ')}</span>
+                                    <ArrowUpRight className="size-4 text-faint opacity-0 group-hover:opacity-100 transition-opacity" />
+                                </Link>
+                                {listTarget && (
+                                    <button
+                                        type="button"
+                                        onClick={() => addToList(stock)}
+                                        disabled={adding !== null}
+                                        className="pill h-7 shrink-0"
+                                        title={t('addTitle', { symbol: stock.symbol, list: listTarget.name })}
+                                    >
+                                        <Plus className="size-3.5" /> {adding === stock.symbol ? t('adding') : t('add')}
+                                    </button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </CommandList>
+        </CommandDialog>
+    )
+}

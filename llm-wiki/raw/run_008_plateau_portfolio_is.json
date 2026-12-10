@@ -1,0 +1,353 @@
+{
+  "plateau_27": [
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.0,
+      "breadth": 0.5,
+      "n": 314,
+      "wr": 66.88,
+      "wilson_lb": 62.38,
+      "pf": 1.272,
+      "avg_pnl": 0.51
+    },
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.0,
+      "breadth": 0.55,
+      "n": 308,
+      "wr": 67.53,
+      "wilson_lb": 63.01,
+      "pf": 1.334,
+      "avg_pnl": 0.62
+    },
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.0,
+      "breadth": 0.6,
+      "n": 298,
+      "wr": 69.13,
+      "wilson_lb": 64.57,
+      "pf": 1.424,
+      "avg_pnl": 0.77
+    },
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.2,
+      "breadth": 0.5,
+      "n": 298,
+      "wr": 67.11,
+      "wilson_lb": 62.5,
+      "pf": 1.278,
+      "avg_pnl": 0.53
+    },
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.2,
+      "breadth": 0.55,
+      "n": 292,
+      "wr": 67.81,
+      "wilson_lb": 63.16,
+      "pf": 1.342,
+      "avg_pnl": 0.64
+    },
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.2,
+      "breadth": 0.6,
+      "n": 282,
+      "wr": 69.5,
+      "wilson_lb": 64.83,
+      "pf": 1.437,
+      "avg_pnl": 0.81
+    },
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.4,
+      "breadth": 0.5,
+      "n": 288,
+      "wr": 67.71,
+      "wilson_lb": 63.03,
+      "pf": 1.315,
+      "avg_pnl": 0.6
+    },
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.4,
+      "breadth": 0.55,
+      "n": 283,
+      "wr": 68.55,
+      "wilson_lb": 63.85,
+      "pf": 1.386,
+      "avg_pnl": 0.72
+    },
+    {
+      "sector_rank": 0.6,
+      "atr_pct": 2.4,
+      "breadth": 0.6,
+      "n": 274,
+      "wr": 70.44,
+      "wilson_lb": 65.72,
+      "pf": 1.502,
+      "avg_pnl": 0.91
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.0,
+      "breadth": 0.5,
+      "n": 311,
+      "wr": 66.88,
+      "wilson_lb": 62.36,
+      "pf": 1.275,
+      "avg_pnl": 0.51
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.0,
+      "breadth": 0.55,
+      "n": 305,
+      "wr": 67.54,
+      "wilson_lb": 62.99,
+      "pf": 1.337,
+      "avg_pnl": 0.62
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.0,
+      "breadth": 0.6,
+      "n": 296,
+      "wr": 68.92,
+      "wilson_lb": 64.34,
+      "pf": 1.416,
+      "avg_pnl": 0.76
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.2,
+      "breadth": 0.5,
+      "n": 295,
+      "wr": 67.12,
+      "wilson_lb": 62.48,
+      "pf": 1.28,
+      "avg_pnl": 0.53
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.2,
+      "breadth": 0.55,
+      "n": 289,
+      "wr": 67.82,
+      "wilson_lb": 63.15,
+      "pf": 1.346,
+      "avg_pnl": 0.65
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.2,
+      "breadth": 0.6,
+      "n": 280,
+      "wr": 69.29,
+      "wilson_lb": 64.58,
+      "pf": 1.429,
+      "avg_pnl": 0.79
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.4,
+      "breadth": 0.5,
+      "n": 285,
+      "wr": 67.72,
+      "wilson_lb": 63.02,
+      "pf": 1.318,
+      "avg_pnl": 0.6
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.4,
+      "breadth": 0.55,
+      "n": 280,
+      "wr": 68.57,
+      "wilson_lb": 63.85,
+      "pf": 1.39,
+      "avg_pnl": 0.72
+    },
+    {
+      "sector_rank": 0.65,
+      "atr_pct": 2.4,
+      "breadth": 0.6,
+      "n": 272,
+      "wr": 70.22,
+      "wilson_lb": 65.48,
+      "pf": 1.493,
+      "avg_pnl": 0.89
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.0,
+      "breadth": 0.5,
+      "n": 261,
+      "wr": 66.67,
+      "wilson_lb": 61.72,
+      "pf": 1.278,
+      "avg_pnl": 0.52
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.0,
+      "breadth": 0.55,
+      "n": 255,
+      "wr": 67.45,
+      "wilson_lb": 62.46,
+      "pf": 1.355,
+      "avg_pnl": 0.66
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.0,
+      "breadth": 0.6,
+      "n": 250,
+      "wr": 68.8,
+      "wilson_lb": 63.8,
+      "pf": 1.439,
+      "avg_pnl": 0.8
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.2,
+      "breadth": 0.5,
+      "n": 247,
+      "wr": 67.21,
+      "wilson_lb": 62.13,
+      "pf": 1.295,
+      "avg_pnl": 0.56
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.2,
+      "breadth": 0.55,
+      "n": 241,
+      "wr": 68.05,
+      "wilson_lb": 62.93,
+      "pf": 1.377,
+      "avg_pnl": 0.71
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.2,
+      "breadth": 0.6,
+      "n": 236,
+      "wr": 69.49,
+      "wilson_lb": 64.36,
+      "pf": 1.467,
+      "avg_pnl": 0.86
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.4,
+      "breadth": 0.5,
+      "n": 239,
+      "wr": 67.78,
+      "wilson_lb": 62.63,
+      "pf": 1.332,
+      "avg_pnl": 0.63
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.4,
+      "breadth": 0.55,
+      "n": 234,
+      "wr": 68.8,
+      "wilson_lb": 63.63,
+      "pf": 1.422,
+      "avg_pnl": 0.78
+    },
+    {
+      "sector_rank": 0.7,
+      "atr_pct": 2.4,
+      "breadth": 0.6,
+      "n": 229,
+      "wr": 70.31,
+      "wilson_lb": 65.13,
+      "pf": 1.52,
+      "avg_pnl": 0.94
+    }
+  ],
+  "plateau_pass_count": 27,
+  "portfolios": {
+    "1. Old Ranking (2y WR Bias, No Sector Cap, Equal)": {
+      "final_equity": 767451.34,
+      "total_return_pct": -23.25,
+      "cagr_pct": -5.76,
+      "annual_vol_pct": 12.48,
+      "sharpe": -0.43,
+      "sortino": -0.44,
+      "calmar": -0.21,
+      "max_drawdown_pct": -28.05,
+      "win_rate_pct": 66.14,
+      "profit_factor": 0.74,
+      "total_trades": 254,
+      "avg_hold_days": 4.4,
+      "avg_capital_utilization_pct": 20.2,
+      "wilson_lb_pct": 61.11,
+      "p_value": 0.0,
+      "bear_2022_ret_pct": -1.26,
+      "bear_2022_mdd_pct": -3.82
+    },
+    "2. Structural Ranking (No WR Bias, No Sector Cap, Equal)": {
+      "final_equity": 739346.05,
+      "total_return_pct": -26.07,
+      "cagr_pct": -6.55,
+      "annual_vol_pct": 12.48,
+      "sharpe": -0.5,
+      "sortino": -0.5,
+      "calmar": -0.21,
+      "max_drawdown_pct": -30.99,
+      "win_rate_pct": 65.0,
+      "profit_factor": 0.72,
+      "total_trades": 260,
+      "avg_hold_days": 4.4,
+      "avg_capital_utilization_pct": 20.8,
+      "wilson_lb_pct": 60.0,
+      "p_value": 1e-06,
+      "bear_2022_ret_pct": -0.83,
+      "bear_2022_mdd_pct": -3.82
+    },
+    "3. Structural + Max 2/Sector (Equal Weight)": {
+      "final_equity": 805714.95,
+      "total_return_pct": -19.43,
+      "cagr_pct": -4.73,
+      "annual_vol_pct": 10.98,
+      "sharpe": -0.4,
+      "sortino": -0.42,
+      "calmar": -0.19,
+      "max_drawdown_pct": -24.8,
+      "win_rate_pct": 66.39,
+      "profit_factor": 0.77,
+      "total_trades": 244,
+      "avg_hold_days": 4.2,
+      "avg_capital_utilization_pct": 18.9,
+      "wilson_lb_pct": 61.26,
+      "p_value": 0.0,
+      "bear_2022_ret_pct": -0.83,
+      "bear_2022_mdd_pct": -3.82
+    },
+    "4. Structural + Max 2/Sector + Inv-ATR Risk Parity": {
+      "final_equity": 835563.27,
+      "total_return_pct": -16.44,
+      "cagr_pct": -3.95,
+      "annual_vol_pct": 7.34,
+      "sharpe": -0.53,
+      "sortino": -0.58,
+      "calmar": -0.19,
+      "max_drawdown_pct": -20.86,
+      "win_rate_pct": 66.39,
+      "profit_factor": 0.74,
+      "total_trades": 244,
+      "avg_hold_days": 4.2,
+      "avg_capital_utilization_pct": 14.8,
+      "wilson_lb_pct": 61.26,
+      "p_value": 0.0,
+      "bear_2022_ret_pct": -1.77,
+      "bear_2022_mdd_pct": -3.86
+    }
+  }
+}
