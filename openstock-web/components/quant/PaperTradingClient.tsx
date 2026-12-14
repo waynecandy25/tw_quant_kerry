@@ -4,26 +4,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
+  Bot,
   CandlestickChart,
+  CheckCircle2,
   Clock,
   Flame,
   Play,
   RefreshCw,
   ShieldAlert,
+  ShoppingCart,
   Sliders,
+  Sparkles,
   TrendingUp,
+  XCircle,
   Zap,
 } from 'lucide-react';
 import Panel from '@/components/Panel';
+import StockEntryDiagnosticCard from '@/components/quant/StockEntryDiagnosticCard';
 import TwCandlestickChart from '@/components/quant/TwCandlestickChart';
 import TwEquityChart from '@/components/quant/TwEquityChart';
 import { useMarketScope } from '@/components/quant/MarketScopeProvider';
 import {
+  type PaperRecommendedCandidate,
   type PaperTradingState,
   type TwLiveQuote,
   type TwPriceLine,
   type TwStockAnalysis,
   adjustPaperStop,
+  buyPaperPosition,
   closePaperPosition,
   fetchPaperState,
   fetchTwQuotes,
@@ -31,7 +39,9 @@ import {
   formatExitReasonZh,
   startPaperChallenge,
   stepPaperChallenge,
+  togglePaperAiAutoReview,
   togglePaperAutoSchedule,
+  triggerPaperAiReview,
 } from '@/lib/tw-quant';
 import { cn } from '@/lib/utils';
 
@@ -43,6 +53,8 @@ export default function PaperTradingClient() {
   const [state, setState] = useState<PaperTradingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [buyingSymbol, setBuyingSymbol] = useState<string | null>(null);
+  const [buyFeedback, setBuyFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Setup controls
@@ -51,7 +63,9 @@ export default function PaperTradingClient() {
   const [oddLotInput, setOddLotInput] = useState(true);
   const [topNInput, setTopNInput] = useState(isUs ? 180 : 200);
   const [hotSectorInput, setHotSectorInput] = useState(true);
-  const [strategyModeInput, setStrategyModeInput] = useState<'wave_compound' | 'defensive_short'>('wave_compound');
+  const [strategyModeInput, setStrategyModeInput] = useState<'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short'>(
+    isUs ? 'wave_compound' : 'tri_engine',
+  );
 
   // Inline stop adjustments map
   const [stopDrafts, setStopDrafts] = useState<Record<string, string>>({});
@@ -105,6 +119,7 @@ export default function PaperTradingClient() {
   useEffect(() => {
     setCapitalInput(isUs ? 100_000 : 1_000_000);
     setTopNInput(isUs ? 180 : 200);
+    setStrategyModeInput(isUs ? 'wave_compound' : 'tri_engine');
     setState(null);
     setChartSymbol(null);
     setChartAnalysis(null);
@@ -112,12 +127,13 @@ export default function PaperTradingClient() {
     void loadState(false, market);
   }, [isUs, loadState, market]);
 
-  // Auto-select first open position or pre-armed buy watchlist candidate for live chart
+  // Auto-select first open position, pre-armed watchlist, or top recommended candidate for live chart
   useEffect(() => {
     if (!state) return;
     const candidateSyms = [
       ...state.positions.map((p) => p.symbol),
       ...(state.tomorrow_plan?.buy_watchlist ?? []).map((w) => w.symbol),
+      ...(state.tomorrow_plan?.recommended_candidates ?? []).map((r) => r.symbol),
     ];
     if (candidateSyms.length === 0) {
       setChartSymbol(null);
@@ -136,6 +152,7 @@ export default function PaperTradingClient() {
     if (chartSymbol) syms.add(chartSymbol);
     for (const p of state?.positions ?? []) syms.add(p.symbol);
     for (const w of state?.tomorrow_plan?.buy_watchlist ?? []) syms.add(w.symbol);
+    for (const r of (state?.tomorrow_plan?.recommended_candidates ?? []).slice(0, 4)) syms.add(r.symbol);
     return Array.from(syms);
   }, [chartSymbol, state]);
 
@@ -262,6 +279,7 @@ export default function PaperTradingClient() {
   const handleClosePosition = async (symbol: string) => {
     setBusy(true);
     setError(null);
+    setBuyFeedback(null);
     try {
       const s = await closePaperPosition(symbol, market);
       setState(s);
@@ -269,6 +287,31 @@ export default function PaperTradingClient() {
     } catch (err) {
       setError(err instanceof Error ? err.message : '手動平倉失敗');
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleManualBuy = async (rec: PaperRecommendedCandidate) => {
+    setBuyingSymbol(rec.symbol);
+    setBusy(true);
+    setError(null);
+    setBuyFeedback(null);
+    try {
+      const sleeve = !isUs && rec.best_track === 'breakout' ? 'BO_33' : undefined;
+      const s = await buyPaperPosition(rec.symbol, market, rec.planned_weight_pct, sleeve);
+      setState(s);
+      syncDrafts(s);
+      const boughtPos = s.positions.find((p) => p.symbol === rec.symbol);
+      setBuyFeedback(
+        boughtPos
+          ? `已自主模擬買進 ${boughtPos.symbol} ${boughtPos.name} ${boughtPos.shares.toLocaleString()} 股 @ ${fmtPx(boughtPos.entry_price)}，自動掛載收盤停損 ${fmtPx(boughtPos.trail_stop)} / 盤中止血 ${fmtPx(boughtPos.today_catastrophe_stop ?? rec.catastrophe_stop_price)}`
+          : `已自主模擬買進 ${rec.symbol} ${rec.name}`,
+      );
+      void loadSymbolChart(rec.symbol, false, market);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `自主模擬買進 ${rec.symbol} 失敗`);
+    } finally {
+      setBuyingSymbol(null);
       setBusy(false);
     }
   };
@@ -287,6 +330,33 @@ export default function PaperTradingClient() {
     }
   };
 
+  const handleToggleAiAuto = async () => {
+    const nextEnabled = !(state?.auto_ai_review_enabled ?? true);
+    setBusy(true);
+    setError(null);
+    try {
+      const s = await togglePaperAiAutoReview(nextEnabled, market);
+      setState(s);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '切換 AI 自動檢討失敗');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTriggerAiNow = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const s = await triggerPaperAiReview(market);
+      setState(s);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '呼叫 AI 策略檢討失敗');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const summary = state?.summary;
   const plan = state?.tomorrow_plan;
   const equityChartData = (state?.daily_snapshots ?? []).map((d) => ({
@@ -296,10 +366,13 @@ export default function PaperTradingClient() {
 
   const monitorTabs = useMemo(() => {
     if (!state) return [];
-    const items: Array<{ symbol: string; name: string; kind: 'pos' | 'watch' }> = [];
+    const items: Array<{ symbol: string; name: string; kind: 'pos' | 'watch' | 'rec' }> = [];
     for (const p of state.positions) items.push({ symbol: p.symbol, name: p.name, kind: 'pos' });
     for (const w of state.tomorrow_plan?.buy_watchlist ?? []) {
       if (!items.some((x) => x.symbol === w.symbol)) items.push({ symbol: w.symbol, name: w.name, kind: 'watch' });
+    }
+    for (const r of state.tomorrow_plan?.recommended_candidates ?? []) {
+      if (!items.some((x) => x.symbol === r.symbol)) items.push({ symbol: r.symbol, name: r.name, kind: 'rec' });
     }
     return items;
   }, [state]);
@@ -312,7 +385,13 @@ export default function PaperTradingClient() {
     () => state?.tomorrow_plan?.buy_watchlist.find((w) => w.symbol === chartSymbol) ?? null,
     [chartSymbol, state],
   );
-  const liveChartPrice = chartAnalysis?.live_quote?.price ?? activePos?.current_price ?? activeWatch?.signal_close ?? null;
+  const activeRec = useMemo(
+    () => state?.tomorrow_plan?.recommended_candidates?.find((r) => r.symbol === chartSymbol) ?? null,
+    [chartSymbol, state],
+  );
+  const chartStockName = activePos?.name || activeWatch?.name || activeRec?.name || chartAnalysis?.name || '';
+  const liveChartPrice =
+    chartAnalysis?.live_quote?.price ?? activePos?.current_price ?? activeWatch?.signal_close ?? activeRec?.close ?? null;
 
   const activePriceLines = useMemo<TwPriceLine[]>(() => {
     const lines: TwPriceLine[] = [];
@@ -328,14 +407,18 @@ export default function PaperTradingClient() {
     if (activePos) {
       const stopP = activePos.today_stop_price ?? activePos.trail_stop;
       const catP = activePos.today_catastrophe_stop ?? Number((activePos.entry_price - 3 * activePos.entry_atr).toFixed(2));
-      const ratchP = activePos.today_ratchet_trigger ?? Number((activePos.entry_price + 1.2 * activePos.entry_atr).toFixed(2));
+      const ratchP = activePos.today_ratchet_trigger ?? Number((activePos.entry_price + (isUs ? 0.9 : 1.2) * activePos.entry_atr).toFixed(2));
       const targP = activePos.today_target_price ?? 0;
-      lines.push(
-        { price: activePos.entry_price, title: `進場成本 ${activePos.entry_price.toFixed(2)}`, color: '#38bdf8', lineStyle: 'dotted', lineWidth: 1 },
-        { price: stopP, title: `收盤停損 ${stopP.toFixed(2)}`, color: '#f97316', lineStyle: 'dashed', lineWidth: 2 },
-        { price: catP, title: `緊急止血 ${catP.toFixed(2)}`, color: '#ef4444', lineStyle: 'dashed', lineWidth: 2 },
-        { price: ratchP, title: `保本啟動 ${ratchP.toFixed(2)}`, color: '#facc15', lineStyle: 'dotted', lineWidth: 2 },
-      );
+      lines.push({ price: activePos.entry_price, title: `進場成本 ${activePos.entry_price.toFixed(2)}`, color: '#38bdf8', lineStyle: 'dotted', lineWidth: 1 });
+      if (stopP > 0) {
+        lines.push({ price: stopP, title: `收盤停損 ${stopP.toFixed(2)}`, color: '#f97316', lineStyle: 'dashed', lineWidth: 2 });
+      }
+      if (catP > 0) {
+        lines.push({ price: catP, title: `緊急止血 ${catP.toFixed(2)}`, color: '#ef4444', lineStyle: 'dashed', lineWidth: 2 });
+      }
+      if (ratchP > 0) {
+        lines.push({ price: ratchP, title: `保本啟動 ${ratchP.toFixed(2)}`, color: '#facc15', lineStyle: 'dotted', lineWidth: 2 });
+      }
       if (targP > 0) {
         lines.push({ price: targP, title: `固定停利 ${targP.toFixed(2)}`, color: '#22c55e', lineStyle: 'dashed', lineWidth: 2 });
       }
@@ -348,9 +431,15 @@ export default function PaperTradingClient() {
       if (activeWatch.preset_target_price > 0) {
         lines.push({ price: activeWatch.preset_target_price, title: `預設停利 ${activeWatch.preset_target_price.toFixed(2)}`, color: '#22c55e', lineStyle: 'dashed', lineWidth: 2 });
       }
+    } else if (activeRec) {
+      lines.push(
+        { price: activeRec.preset_stop_price, title: `建議收盤停損 ${activeRec.preset_stop_price.toFixed(2)}`, color: '#f97316', lineStyle: 'dashed', lineWidth: 2 },
+        { price: activeRec.catastrophe_stop_price, title: `盤中緊急止血 ${activeRec.catastrophe_stop_price.toFixed(2)}`, color: '#ef4444', lineStyle: 'dashed', lineWidth: 2 },
+        { price: activeRec.preset_ratchet_price, title: `保本啟動 ${activeRec.preset_ratchet_price.toFixed(2)}`, color: '#facc15', lineStyle: 'dotted', lineWidth: 2 },
+      );
     }
     return lines;
-  }, [activePos, activeWatch, liveChartPrice]);
+  }, [activePos, activeRec, activeWatch, isUs, liveChartPrice]);
 
   return (
     <>
@@ -403,16 +492,193 @@ export default function PaperTradingClient() {
         </div>
       )}
 
-      {/* Capital Setup / Reset Panel */}
+      {buyFeedback && (
+        <div className="card flex items-center justify-between gap-3 border border-up/40 bg-up/5 p-3.5 text-sm text-up">
+          <span className="font-semibold">✅ {buyFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setBuyFeedback(null)}
+            className="text-xs text-muted-foreground hover:text-foreground"
+          >
+            關閉
+          </button>
+        </div>
+      )}
+
+      {/* 60-Second Daily Action Traffic-Light Banner (Shown first when initialized) */}
+      {state?.initialized && summary && (
+        <section className="card flex flex-wrap items-center justify-between gap-3 border-l-4 p-4" style={{
+          borderLeftColor: (state.latest_breadth_pct ?? 0) >= 55 ? '#22c55e' : (state.latest_breadth_pct ?? 0) >= 40 ? '#f59e0b' : '#ef4444',
+        }}>
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={cn(
+                'pill font-bold',
+                (state.latest_breadth_pct ?? 0) >= 55 ? 'is-up' : (state.latest_breadth_pct ?? 0) >= 40 ? 'is-warn' : 'is-down',
+              )}>
+                {(state.latest_breadth_pct ?? 0) >= 55
+                  ? '🟢 綠燈・積極操作'
+                  : (state.latest_breadth_pct ?? 0) >= 40
+                    ? '🟡 黃燈・防禦精選'
+                    : '🔴 紅燈・空手避險'}
+              </span>
+              <span className="text-sm font-bold text-foreground">
+                60 秒今日操作指令（大盤廣度 {state.latest_breadth_pct ?? '—'}%）
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {(state.latest_breadth_pct ?? 0) < 40
+                ? '市場廣度低於 40% 安全門檻，系統已自動封鎖明日新開多單，保留現金避開空頭下跌段。'
+                : `目前持倉 ${state.positions.length} 檔 · 明日預排買進 ${plan?.buy_watchlist.length ?? 0} 檔 · 持倉出場規則 ${plan?.exit_watch_rules?.length ?? 0} 檔。請確認下方停損線與開盤買進上限。`}
+            </p>
+            {!isUs && plan?.sox_lead_signal?.available && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                <span className={cn('pill', plan.sox_lead_signal.early_b5_active ? 'is-up' : 'text-faint')}>
+                  🌐 美股費半 ^SOX 跨市場傳導：
+                  {plan.sox_lead_signal.early_b5_active
+                    ? '啟動（B5 突破門檻提前放寬至 45%）'
+                    : '待機（B5 維持 55%）'}
+                </span>
+                <span className="text-muted-foreground mono">
+                  ^SOX {plan.sox_lead_signal.sox_close?.toFixed(1)} · 20D{' '}
+                  {plan.sox_lead_signal.sox_ret20_pct != null
+                    ? `${plan.sox_lead_signal.sox_ret20_pct >= 0 ? '+' : ''}${plan.sox_lead_signal.sox_ret20_pct.toFixed(1)}%`
+                    : '—'}{' '}
+                  ({plan.sox_lead_signal.sox_above_ema20 ? '≥EMA20' : '<EMA20'} · {plan.sox_lead_signal.sox_date})
+                </span>
+              </div>
+            )}
+            {isUs && plan?.us_macro_sweep?.available && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                <span className={cn('pill', plan.us_macro_sweep.sweep_active ? 'is-up' : 'is-warn')}>
+                  🌍 趨勢宏觀 {plan.us_macro_sweep.etf_symbol ?? 'TQQQ'} 閒置停泊（零融資）：
+                  {plan.us_macro_sweep.sweep_active
+                    ? `綠燈啟動（${plan.us_macro_sweep.sweep_frac_pct}% 閒置現金停泊 ${plan.us_macro_sweep.etf_symbol ?? 'TQQQ'}）`
+                    : '休眠（保留 100% 現金避險）'}
+                </span>
+                <span className="text-muted-foreground mono">
+                  QQQ≥EMA50 {plan.us_macro_sweep.qqq_ok ? '✓' : '✗'} · VIX/VIX3M{' '}
+                  {plan.us_macro_sweep.vix_ratio?.toFixed(2)} &lt; 1.05 {plan.us_macro_sweep.vix_ok ? '✓' : '✗'} (VIX{' '}
+                  {plan.us_macro_sweep.vix?.toFixed(1)})
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="pill is-brand mono">淨值 {summary.equity.toLocaleString()} {unitLabel}</span>
+            <span className={cn('pill mono', summary.cum_return_pct >= 0 ? 'is-up' : 'is-down')}>
+              累積 {summary.cum_return_pct >= 0 ? '+' : ''}{summary.cum_return_pct.toFixed(2)}%
+            </span>
+          </div>
+        </section>
+      )}
+
+      {/* Capital Setup / Reset Panel (Collapsed cleanly once active so daily actions stay on top) */}
+      {state?.initialized ? (
+        <details className="card p-3.5">
+          <summary className="flex cursor-pointer items-center justify-between text-xs font-semibold text-muted-foreground">
+            <span>⚙️ 展開模擬帳戶重設與資金設定（目前本金 {state.initial_capital.toLocaleString()} {unitLabel} · {state.strategy_mode === 'tri_engine' ? '台股雙主引擎 TW-2E3（50M 3倉+50B+^SOX 3倉・共6倉）' : state.strategy_mode === 'dual_engine' ? (isUs ? '美股雙引擎 75/25' : '台股雙引擎 50/50 1x') : state.strategy_mode === 'wave_compound' ? (isUs ? '美股波段 US-X2（含 TQQQ 65% 宏觀停泊）' : '台股波段 C0') : '防禦短打 V0'}）</span>
+            <span className="text-brand-ink">點擊展開</span>
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+              <label className="flex flex-col gap-1">
+                <span className="kicker">投入模擬資金（{isUs ? '美元 USD' : '新台幣 元'}）</span>
+                <input
+                  type="number"
+                  min={isUs ? 5000 : 50000}
+                  step={isUs ? 10000 : 100000}
+                  value={capitalInput}
+                  onChange={(e) => setCapitalInput(Number(e.target.value))}
+                  className="h-9 rounded-[9px] border border-line bg-canvas px-3 num text-[13px] text-foreground outline-none focus:border-brand"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="kicker">驗收天數目標（日）</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={targetDaysInput}
+                  onChange={(e) => setTargetDaysInput(Number(e.target.value))}
+                  className="h-9 rounded-[9px] border border-line bg-canvas px-3 num text-[13px] text-foreground outline-none focus:border-brand"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="kicker">動態 PIT 母池家數</span>
+                <input
+                  type="number"
+                  min={40}
+                  max={isUs ? 180 : 220}
+                  step={20}
+                  value={topNInput}
+                  onChange={(e) => setTopNInput(Number(e.target.value))}
+                  className="h-9 rounded-[9px] border border-line bg-canvas px-3 num text-[13px] text-foreground outline-none focus:border-brand"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="kicker">核心停利操盤模式</span>
+                <select
+                  value={strategyModeInput}
+                  onChange={(e) => setStrategyModeInput(e.target.value as 'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short')}
+                  className="h-9 rounded-[9px] border border-line bg-canvas px-3 text-[13px] text-foreground outline-none focus:border-brand"
+                >
+                  {isUs ? (
+                    <>
+                      <option value="wave_compound">
+                        🔥 美股波段 US-X2 推薦（ATR≥1.8%+贏家120d+TQQQ 65%宏觀停泊・49.4% CAGR / MDD -23.6%）
+                      </option>
+                      <option value="dual_engine">
+                        零融資雙引擎（75% 波段A1 + 25% 保護動能・37.1% CAGR / MDD -20.7%）
+                      </option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="tri_engine">
+                        🏆 台股雙主引擎 1x TW-2E3 推薦（50M 3倉+50B+^SOX 3倉・54.5% CAGR / DSR 97.8%）
+                      </option>
+                      <option value="dual_engine">
+                        台股雙引擎 1x（50%波段C0 + 50%中線防接刀・46.4% CAGR / MDD -33.0%）
+                      </option>
+                      <option value="wave_compound">
+                        波段複利 C0（單引擎・動態ATR・35.4% CAGR / MDD -46.7%）
+                      </option>
+                    </>
+                  )}
+                  <option value="defensive_short">防禦短打 V0（5倉 Inv-ATR・EMA10快出）</option>
+                </select>
+              </label>
+              <div className="flex items-end">
+                <button type="button" onClick={handleStart} disabled={busy} className="btn btn-primary h-9 w-full">
+                  <Flame className="size-4" />
+                  {busy ? '啟動中...' : '重設並啟動新回合'}
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+              {!isUs && (
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={oddLotInput} onChange={(e) => setOddLotInput(e.target.checked)} className="size-4 accent-brand" />
+                  允許零股精準控倉
+                </label>
+              )}
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={hotSectorInput} onChange={(e) => setHotSectorInput(e.target.checked)} className="size-4 accent-brand" />
+                {isUs ? 'PIT Top-100 + GICS 熱門產業 + ATR≥1.8%' : 'PIT Top-100 + 熱門族群 + 投信20日買超 + ATR≥2.2%'}
+              </label>
+            </div>
+          </div>
+        </details>
+      ) : (
       <Panel
-        title={state?.initialized ? `模擬資金與驗收設定（${isUs ? '美股帳戶 USD' : '台股帳戶 NTD'} · 重設將開啟新回合）` : `投入資金並啟動 10 日${isUs ? '美股' : '台股'}模擬驗收`}
+        title={`投入資金並啟動 10 日${isUs ? '美股' : '台股'}模擬驗收`}
         sub={isUs
-          ? '採用已通過 2019–2023 IS 與 2024–2026 OOS 驗證之「美股波段複利 C0 + GICS 熱門產業 + 財報前 4 日禁買 + 零證交稅」模型'
-          : '採用已通過 7 年樣本內與單次封印樣本外驗證之「短線 OU 均值回歸 + 大盤廣度 >= 40%」策略（含 0.3% 證交稅與滑價）'}
+          ? '採用已通過 2020–2026 嚴格因果 9 關審計之「美股波段複利 US-X2（ATR≥1.8% + 贏家120d + 趨勢宏觀停泊 TQQQ 65%・US-200 +1522.5% / 49.4% CAGR / Sh 1.39 / MDD -23.6% / Cal 2.10 / 零融資）」模型'
+          : '採用已通過 2020–2026 嚴格因果 9 關審計之「🏆 台股雙主引擎 1x TW-2E3（50%中線ATR≥2.5% 3倉 + 50% B5起爆+^SOX傳導 3倉・共6倉・54.5% CAGR / Sh 1.75 / DSR 97.8%）」策略（含 0.3% 證交稅與滑價）'}
         action={(
           <button type="button" onClick={handleStart} disabled={busy} className="btn btn-primary">
             <Flame className="size-4" />
-            {busy ? '啟動中...' : state?.initialized ? '重設並啟動新回合' : '投入資金並開始第 1 天'}
+            {busy ? '啟動中...' : '投入資金並開始第 1 天'}
           </button>
         )}
       >
@@ -455,10 +721,31 @@ export default function PaperTradingClient() {
             <span className="kicker">核心停利操盤模式</span>
             <select
               value={strategyModeInput}
-              onChange={(e) => setStrategyModeInput(e.target.value as 'wave_compound' | 'defensive_short')}
+              onChange={(e) => setStrategyModeInput(e.target.value as 'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short')}
               className="h-9 rounded-[9px] border border-line bg-canvas px-3 text-[13px] text-foreground outline-none focus:border-brand"
             >
-              <option value="wave_compound">波段複利 C0（3×33%・3.2/2.2ATR追蹤）</option>
+              {isUs ? (
+                <>
+                  <option value="wave_compound">
+                    🔥 美股波段 US-X2 推薦（ATR≥1.8%+贏家120d+TQQQ 65%宏觀停泊・49.4% CAGR / MDD -23.6%）
+                  </option>
+                  <option value="dual_engine">
+                    零融資雙引擎（75% 波段A1 + 25% 保護動能・37.1% CAGR / MDD -20.7%）
+                  </option>
+                </>
+              ) : (
+                <>
+                  <option value="tri_engine">
+                    🏆 台股雙主引擎 1x TW-2E3 推薦（50M 3倉+50B+^SOX 3倉・54.5% CAGR / DSR 97.8%）
+                  </option>
+                  <option value="dual_engine">
+                    台股雙引擎 1x（50%波段C0 + 50%中線防接刀・46.4% CAGR / MDD -33.0%）
+                  </option>
+                  <option value="wave_compound">
+                    波段複利 C0（單引擎・動態ATR・35.4% CAGR / MDD -46.7%）
+                  </option>
+                </>
+              )}
               <option value="defensive_short">防禦短打 V0（5倉 Inv-ATR・EMA10快出）</option>
             </select>
           </label>
@@ -486,11 +773,12 @@ export default function PaperTradingClient() {
                 onChange={(e) => setHotSectorInput(e.target.checked)}
                 className="size-4 accent-brand"
               />
-              {isUs ? 'PIT Top-100 + GICS 熱門產業 + ATR≥1.5%' : 'PIT Top-100 + 熱門族群 + 投信20日買超 + ATR≥2.2%'}
+              {isUs ? 'PIT Top-100 + GICS 熱門產業 + ATR≥1.8%' : 'PIT Top-100 + 熱門族群 + 投信20日買超 + ATR≥2.2%'}
             </label>
           </div>
         </div>
       </Panel>
+      )}
 
       {loading && !state ? (
         <div className="card p-8 text-center text-sm text-faint">載入模擬帳戶中...</div>
@@ -573,7 +861,7 @@ export default function PaperTradingClient() {
               <div className="flex flex-col gap-4">
                 <div>
                   <p className="mb-2 text-xs font-bold text-brand-ink">
-                    一、明日預備買進清單（依產業熱度 + OU 超賣深度 + 路徑效率結構評分排序，共 {plan.buy_watchlist.length} 檔）
+                    一、明日預備買進清單（依產業熱度 + OU 超賣深度 + 路徑效率{isUs ? ' + 90日 VPVR POC 支撐' : ''}結構評分排序，共 {plan.buy_watchlist.length} 檔）
                   </p>
                   {plan.buy_watchlist.length === 0 ? (
                     <p className="rounded-[10px] border border-line bg-canvas p-4 text-sm text-faint">
@@ -591,10 +879,10 @@ export default function PaperTradingClient() {
                             <th className="is-num">今日收盤</th>
                             <th className="is-num">歷史勝率 (筆數)</th>
                             <th className="is-num">開盤買進上限</th>
-                            <th className="is-num" title="依策略單倉權重 (C0 33% / V0 Inv-ATR) 計算的預計下單股數">預排股數</th>
+                            <th className="is-num" title={`依策略單倉權重 (${isUs ? 'A1' : 'C0'} 33% / V0 Inv-ATR) 計算的預計下單股數`}>預排股數</th>
                             <th className="is-num" title="進場後若收盤跌破此價即停損出場 (買價 - 2.2/2.1 ATR)">預設停損價</th>
                             <th className="is-num" title="買進後若漲至此價，系統自動把停損上移鎖在成本之上保本">保本啟動價</th>
-                            <th className="is-num" title="V0 為固定停利價；C0 波段複利不設上限改用移動追蹤停利">預設停利 / 追蹤</th>
+                            <th className="is-num" title={`V0 為固定停利價；${isUs ? 'A1' : 'C0'} 波段複利不設上限改用移動追蹤停利`}>預設停利 / 追蹤</th>
                             <th>線圖</th>
                           </tr>
                         </thead>
@@ -667,18 +955,26 @@ export default function PaperTradingClient() {
                               <span className="ms-2 text-xs text-faint">（已持有 {rule.hold_days}/{rule.max_hold_days} 天）</span>
                             </div>
                             <div className="flex flex-wrap gap-1.5 text-xs">
-                              <span className="pill is-down">今日收盤停損 &lt; {rule.hard_stop_price.toFixed(2)}</span>
-                              {rule.catastrophe_stop_price != null && (
-                                <span className="pill is-down">盤中緊急停損 ≤ {rule.catastrophe_stop_price.toFixed(2)}</span>
+                              {rule.hard_stop_price > 0 ? (
+                                <>
+                                  <span className="pill is-down">今日收盤停損 &lt; {rule.hard_stop_price.toFixed(2)}</span>
+                                  {rule.catastrophe_stop_price != null && rule.catastrophe_stop_price > 0 && (
+                                    <span className="pill is-down">盤中緊急停損 ≤ {rule.catastrophe_stop_price.toFixed(2)}</span>
+                                  )}
+                                  {rule.ratchet_trigger_price > 0 && (
+                                    <span className="pill is-warn">
+                                      保本觸發 ≥ {rule.ratchet_trigger_price.toFixed(2)}（鎖 {rule.breakeven_lock_price.toFixed(2)}）
+                                    </span>
+                                  )}
+                                  <span className="pill is-up">
+                                    {rule.target_profit_price > 0
+                                      ? `停利 ≥ ${rule.target_profit_price.toFixed(2)} / EMA10 ${rule.ema10_revert_price.toFixed(2)}`
+                                      : '停利：無上限移動追蹤'}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="pill is-brand">宏觀4因子綠燈動態控管（訊號觸發或轉弱自動撤回現金）</span>
                               )}
-                              <span className="pill is-warn">
-                                保本觸發 ≥ {rule.ratchet_trigger_price.toFixed(2)}（鎖 {rule.breakeven_lock_price.toFixed(2)}）
-                              </span>
-                              <span className="pill is-up">
-                                {rule.target_profit_price > 0
-                                  ? `停利 ≥ ${rule.target_profit_price.toFixed(2)} / EMA10 ${rule.ema10_revert_price.toFixed(2)}`
-                                  : '停利：無上限移動追蹤'}
-                              </span>
                             </div>
                           </div>
                           <p className="mt-1.5 text-xs text-muted-foreground">{rule.rule_summary}</p>
@@ -687,6 +983,181 @@ export default function PaperTradingClient() {
                     </div>
                   </div>
                 )}
+              </div>
+            </Panel>
+          )}
+
+          {/* Always-On Structural Recommendations with Full Pass/Missing Breakdown + Manual Buy */}
+          {plan?.recommended_candidates && plan.recommended_candidates.length > 0 && (
+            <Panel
+              title={`🎯 盤後結構推薦名單（完整達標項目・供你自主評估是否買進，共 ${plan.recommended_candidates.length} 檔）`}
+              sub={
+                !plan.allow_new_entries
+                  ? `大盤廣度 ${plan.market_breadth_pct ?? '—'}% < 40%（系統自動買進已鎖定空手避險）；以下列出個股結構最強前 ${plan.recommended_candidates.length} 檔與已達標 / 尚缺條件，點選可看現價 5/10/20 日勝率，或由你自主決定模擬買進`
+                  : `依「回踩 6 項」與「🚀 起爆突破 B5 6 項」雙軌結構達標率排序；點選可查看現價勝率診斷與 K 線，或一鍵自主模擬買進並自動掛載 -2.2 ATR / -3.0 ATR 停損`
+              }
+            >
+              <div className="grid gap-3 md:grid-cols-2">
+                {plan.recommended_candidates.map((rec) => {
+                  const alreadyHeld = state.positions.some((p) => p.symbol === rec.symbol);
+                  const liveRecPx = liveQuotesMap[rec.symbol]?.price ?? rec.close;
+                  const bestPassed = rec.best_track === 'breakout' ? rec.breakout_passed : rec.pullback_passed;
+                  const bestRate = rec.best_track === 'breakout' ? rec.breakout_rate_pct : rec.pullback_rate_pct;
+                  const isBuyingThis = buyingSymbol === rec.symbol;
+                  const isSelected = chartSymbol === rec.symbol;
+                  const noCash = (summary?.cash ?? 0) < liveRecPx * (isUs || state.odd_lot ? 1 : 1000);
+                  return (
+                    <div
+                      key={rec.symbol}
+                      className={cn(
+                        'flex flex-col justify-between gap-2.5 rounded-[12px] border bg-canvas/85 p-3.5 transition-colors',
+                        isSelected ? 'border-brand ring-1 ring-brand/40' : 'border-line hover:border-brand/50',
+                      )}
+                    >
+                      <div className="flex flex-col gap-2">
+                        {/* Header: Symbol + Name + Sector + Track Badges */}
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={`/stocks/${rec.symbol}`}
+                              className="mono text-sm font-bold text-brand-ink hover:underline"
+                            >
+                              {rec.symbol} {rec.name}
+                            </Link>
+                            <span className="pill text-[11px]">{rec.sector_name}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span
+                              className={cn(
+                                'pill text-[11px] font-bold',
+                                rec.pullback_passed >= 5 ? 'is-up' : rec.pullback_passed >= 4 ? 'is-warn' : 'text-faint',
+                                rec.best_track === 'pullback' && 'ring-1 ring-brand/60',
+                              )}
+                            >
+                              回踩 {rec.pullback_passed}/{rec.pullback_total} ({rec.pullback_rate_pct.toFixed(0)}%)
+                            </span>
+                            {(!isUs || rec.breakout_passed >= 4) && (
+                              <span
+                                className={cn(
+                                  'pill text-[11px] font-bold',
+                                  rec.breakout_passed >= 5 ? 'is-up' : rec.breakout_passed >= 4 ? 'is-warn' : 'text-faint',
+                                  rec.best_track === 'breakout' && 'ring-1 ring-brand/60',
+                                )}
+                              >
+                                🚀 B5 {rec.breakout_passed}/{rec.breakout_total} ({rec.breakout_rate_pct.toFixed(0)}%)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Verdict */}
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                          <span
+                            className={cn(
+                              'pill text-[11px]',
+                              rec.verdict_tone === 'up' ? 'is-up' : rec.verdict_tone === 'warn' ? 'is-warn' : 'is-down',
+                            )}
+                          >
+                            <Sparkles className="size-3" />
+                            {rec.verdict}
+                          </span>
+                          <span className="mono text-[11px] text-muted-foreground">
+                            主力模式：{rec.best_track === 'breakout' ? '起爆突破 B5' : '趨勢回踩'}（{bestPassed}/6 · {bestRate.toFixed(0)}%）
+                          </span>
+                        </div>
+
+                        {/* Passed & Missing Criteria Pills */}
+                        <div className="flex flex-col gap-1.5 rounded-[8px] border border-line/70 bg-background/40 p-2.5 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="font-semibold text-up">已達標：</span>
+                            {rec.passed_checks.map((item) => (
+                              <span
+                                key={item}
+                                className="inline-flex items-center gap-1 rounded-full bg-up/10 px-2 py-0.5 text-up"
+                              >
+                                <CheckCircle2 className="size-3 shrink-0" />
+                                {item}
+                              </span>
+                            ))}
+                          </div>
+                          {rec.missing_checks.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="font-semibold text-warn">尚缺／提醒：</span>
+                              {rec.missing_checks.map((item) => (
+                                <span
+                                  key={item}
+                                  className="inline-flex items-center gap-1 rounded-full bg-down/10 px-2 py-0.5 text-down"
+                                >
+                                  <XCircle className="size-3 shrink-0" />
+                                  {item}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Price & Auto-Stop Blueprint Strip */}
+                        <div className="grid grid-cols-2 gap-1.5 text-[11px] sm:grid-cols-4">
+                          <div className="rounded-[6px] border border-line/60 px-2 py-1">
+                            <div className="text-faint">參考現價</div>
+                            <div className="mono font-bold text-foreground">{fmtPx(liveRecPx)}</div>
+                          </div>
+                          <div className="rounded-[6px] border border-line/60 px-2 py-1">
+                            <div className="text-faint">收盤停損 (-2.2ATR)</div>
+                            <div className="mono font-semibold text-down">{fmtPx(rec.preset_stop_price)}</div>
+                          </div>
+                          <div className="rounded-[6px] border border-line/60 px-2 py-1">
+                            <div className="text-faint">保本啟動價</div>
+                            <div className="mono font-semibold text-warn">{fmtPx(rec.preset_ratchet_price)}</div>
+                          </div>
+                          <div className="rounded-[6px] border border-line/60 px-2 py-1">
+                            <div className="text-faint">建議單倉 ({rec.planned_weight_pct}%)</div>
+                            <div className="mono font-semibold text-foreground">{rec.planned_shares.toLocaleString()} 股</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2">
+                        <span className="mono text-[11px] text-faint">
+                          ATR {rec.atr_pct.toFixed(1)}% · ADX {rec.adx_14.toFixed(0)} · 距52W高 {rec.dist_52w_high_pct >= 0 ? '+' : ''}{rec.dist_52w_high_pct.toFixed(1)}%
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void loadSymbolChart(rec.symbol, true)}
+                            className={cn('btn btn-ghost h-8 px-2.5 text-xs', isSelected && 'text-brand-ink')}
+                          >
+                            <CandlestickChart className="size-3.5" />
+                            現價勝率 &amp; K線
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleManualBuy(rec)}
+                            disabled={busy || alreadyHeld || noCash}
+                            className="btn btn-primary h-8 px-3 text-xs"
+                            title={
+                              alreadyHeld
+                                ? '目前已持有此檔股票'
+                                : noCash
+                                  ? '模擬帳戶可用現金不足'
+                                  : `以最新市價自主模擬買進約 ${rec.planned_weight_pct}% 資金並掛載自動停損`
+                            }
+                          >
+                            <ShoppingCart className="size-3.5" />
+                            {alreadyHeld
+                              ? '已持有'
+                              : isBuyingThis
+                                ? '買進中...'
+                                : noCash
+                                  ? '現金不足'
+                                  : '自主模擬買進'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </Panel>
           )}
@@ -719,7 +1190,7 @@ export default function PaperTradingClient() {
                     {state.positions.map((pos) => {
                       const stopP = pos.today_stop_price ?? pos.trail_stop;
                       const catStopP = pos.today_catastrophe_stop ?? Number((pos.entry_price - 3 * pos.entry_atr).toFixed(2));
-                      const ratchetP = pos.today_ratchet_trigger ?? Number((pos.entry_price + 1.2 * pos.entry_atr).toFixed(2));
+                      const ratchetP = pos.today_ratchet_trigger ?? Number((pos.entry_price + (isUs ? 0.9 : 1.2) * pos.entry_atr).toFixed(2));
                       const targetP = pos.today_target_price ?? 0;
                       const livePosPrice = liveQuotesMap[pos.symbol]?.price ?? pos.current_price;
                       const liveStopDistPct = livePosPrice > 0 ? ((livePosPrice - stopP) / livePosPrice) * 100 : (pos.stop_distance_pct ?? 99);
@@ -807,7 +1278,7 @@ export default function PaperTradingClient() {
           {monitorTabs.length > 0 && (
             <div ref={chartSectionRef}>
               <Panel
-                title={`即時股價 K 線與停損 / 停利水平線監控：${chartSymbol ?? ''} ${(activePos?.name || activeWatch?.name) ?? ''}`}
+                title={`即時股價 K 線、結構診斷與停損 / 停利線監控：${chartSymbol ?? ''} ${chartStockName}`}
                 sub="白色實線 = 即時現價 · 橘/紅虛線 = 收盤停損與盤中 -3ATR 緊急止血 · 黃色點線 = 保本啟動價 · 藍/綠線 = 買進/停利線"
                 action={(
                   <div className="flex flex-wrap items-center gap-2">
@@ -846,7 +1317,9 @@ export default function PaperTradingClient() {
                         )}
                       >
                         <span className="mono font-bold">{item.symbol}</span> {item.name}
-                        <span className="text-[10px] opacity-75">({item.kind === 'pos' ? '持倉中' : '明日預排'})</span>
+                        <span className="text-[10px] opacity-75">
+                          ({item.kind === 'pos' ? '持倉中' : item.kind === 'watch' ? '明日預排' : '推薦觀察'})
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -864,6 +1337,17 @@ export default function PaperTradingClient() {
                     </div>
                   )}
                 </div>
+
+                {chartSymbol && chartAnalysis?.entry_diagnostic && (
+                  <div className="mb-3">
+                    <StockEntryDiagnosticCard
+                      symbol={chartSymbol}
+                      name={chartStockName}
+                      diagnostic={chartAnalysis.entry_diagnostic}
+                      market={market}
+                    />
+                  </div>
+                )}
 
                 {activePriceLines.length > 0 && (
                   <div className="mb-3 flex flex-wrap gap-2 text-xs">
@@ -1081,6 +1565,97 @@ export default function PaperTradingClient() {
               )}
             </Panel>
           </div>
+
+          {/* Post-Close AI Loss & Missed-Gainer Auto-Review Panel */}
+          <Panel
+            title="盤後虧損 / 漏抓大漲股 AI 自動診斷暨驗證門檻"
+            sub="當日收盤虧損或未抓到漲幅 ≥ 5% 標的時自動呼叫 Antigravity AI 分析原因；調整候補必須重跑 IS/YTD 驗證嚴格優於原版才准導入"
+            action={(
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleAiAuto}
+                  disabled={busy}
+                  className={cn(
+                    'pill cursor-pointer border border-line px-3 py-1 text-xs',
+                    (state.auto_ai_review_enabled ?? true) ? 'is-up' : 'text-faint',
+                  )}
+                >
+                  <Bot className="size-3.5" />
+                  {(state.auto_ai_review_enabled ?? true) ? '收盤後自動呼叫 AI：開啟' : '收盤後自動呼叫 AI：暫停'}
+                </button>
+                <button type="button" onClick={handleTriggerAiNow} disabled={busy} className="btn btn-ghost h-8 px-2.5 text-xs">
+                  <Bot className="size-3.5" /> 立即呼叫 AI 診斷今日
+                </button>
+              </div>
+            )}
+          >
+            {!state.ai_reviews || state.ai_reviews.length === 0 ? (
+              <p className="py-4 text-center text-sm text-faint">
+                尚未有盤後 AI 檢討紀錄（當日收盤虧損或漏抓 ≥5% 大漲股時會自動觸發，也可點擊右上方按鈕立即掃描）。
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {state.ai_reviews.slice().reverse().map((rev) => (
+                  <div key={rev.review_key} className="rounded-[10px] border border-line bg-canvas p-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="mono font-bold text-brand-ink">
+                        基準日 {rev.close_date} · {rev.timestamp}
+                      </span>
+                      <span
+                        className={cn(
+                          'pill',
+                          rev.verdict === 'ANALYZED_PROMOTED'
+                            ? 'is-up'
+                            : rev.verdict === 'PENDING_AI_VALIDATION'
+                              ? 'is-brand'
+                              : 'text-faint',
+                        )}
+                      >
+                        {rev.verdict}
+                      </span>
+                    </div>
+                    {rev.trigger_reasons.length > 0 && (
+                      <p className="mt-1 text-xs font-semibold text-warn">
+                        觸發原因：{rev.trigger_reasons.join(' ｜ ')}
+                      </p>
+                    )}
+                    <p className="mt-1 text-xs text-foreground">{rev.summary}</p>
+                    {rev.missed_gainers && rev.missed_gainers.length > 0 && (
+                      <div className="mt-2 overflow-x-auto">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>漏抓大漲股 (≥5%)</th>
+                              <th className="is-num">當日漲幅</th>
+                              <th className="is-num">前收 → 今收</th>
+                              <th>為何原策略沒抓到</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rev.missed_gainers.map((g) => (
+                              <tr key={g.symbol}>
+                                <td className="mono font-bold">
+                                  {g.symbol} <span className="font-normal text-faint">{g.name}</span>
+                                </td>
+                                <td className="is-num">
+                                  <span className="pill is-up">+{g.gain_pct.toFixed(2)}%</span>
+                                </td>
+                                <td className="is-num mono text-xs">
+                                  {fmtPx(g.prev_close)} → {fmtPx(g.close)}
+                                </td>
+                                <td className="text-xs text-faint">{g.reasons.join('；')}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
 
           {/* Autonomous Self-Optimization Journal */}
           <Panel

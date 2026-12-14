@@ -118,12 +118,21 @@ const EXIT_REASON_LABELS: Record<string, string> = {
   TARGET_PROFIT: '達標停利',
   STOP_RATCHET: '保本棘輪停損',
   CHANDELIER_WAVE: '波段移動停利追蹤',
+  MOM_3ATR_TRAIL: '長線動能3ATR移動停利',
+  MOM_BIWEEKLY_ROTATE: '長線動能雙週調倉輪動',
+  MED_25ATR_TRAIL: '中線量化2.5ATR移動停利',
+  MED_BREADTH_40: '大盤廣度<40%避險退場',
+  MED_TIME_EXIT: '中線量化28天換血',
+  BO_3ATR_TRAIL: '突破起爆3ATR移動停利',
+  BO_BREADTH_40: '大盤廣度<40%突破避險退場',
   CATASTROPHE_STOP_3ATR: '盤中-3ATR急崩止血',
   CATASTROPHE_3ATR: '盤中-3ATR急崩止血',
   TIME_EXIT: '持有期滿出場',
   CHANDELIER_STOP: '吊燈移動停損',
   TIME_STOP: '時間停損換血',
   MACRO_RISK_OFF: '系統風險撤退',
+  QQQ_SWEEP_TO_STOCK: '宏觀閒置停泊切換個股',
+  QQQ_SWEEP_MACRO_OFF: '跨資產宏觀轉弱撤回現金',
   MANUAL_EXIT: '手動平倉出場',
 };
 
@@ -258,13 +267,28 @@ export interface TwOpenPosition {
   pending_exit?: string | null;
 }
 
+export interface TwQuantSummary {
+  adx_14: number;
+  di_spread: number;
+  cmf_20: number;
+  obv_slope_20: number;
+  mfi_14: number;
+  dist_52w_high_pct: number;
+  bb_kc_ratio: number;
+  sharpe_mom_60: number;
+  ret60_pct: number;
+}
+
 export interface TwStockAnalysis {
   symbol: string;
+  name?: string;
   horizon: 'short' | 'medium' | 'long';
   horizon_label: string;
   best_horizon: 'short' | 'medium' | 'long';
   horizon_comparison: TwHorizonComparisonRow[];
+  quant_summary?: TwQuantSummary;
   live_quote: TwLiveQuote | null;
+  entry_diagnostic?: TwStockEntryDiagnostic;
   metrics: TwBacktestMetrics;
   oos_metrics: TwBacktestMetrics;
   wilson_lb_pct: number;
@@ -275,6 +299,64 @@ export interface TwStockAnalysis {
   markers: TwMarker[];
   stop_line: TwLinePoint[];
   trades: TwTradeRecord[];
+}
+
+export interface TwStockEntryCheck {
+  label: string;
+  passed: boolean;
+  value: string;
+  threshold: string;
+}
+
+export interface TwStockEntryDiagnostic {
+  passed_checks: number;
+  total_checks: number;
+  pass_rate_pct: number;
+  checks: TwStockEntryCheck[];
+  breakout_diagnostic?: {
+    passed_checks: number;
+    total_checks: number;
+    pass_rate_pct: number;
+    triggered: boolean;
+    breadth_ok: boolean;
+    checks: TwStockEntryCheck[];
+  };
+  market_breadth_pct: number | null;
+  breadth_gate_blocked: boolean;
+  verdict: string;
+  verdict_tone: 'up' | 'warn' | 'down';
+  verdict_reason: string;
+  buy_now_forward: {
+    state_label: string;
+    sample_count: number;
+    fwd_5d_win_rate_pct: number;
+    fwd_5d_avg_return_pct: number;
+    fwd_10d_win_rate_pct: number;
+    fwd_10d_avg_return_pct: number;
+    fwd_10d_wilson_lb_pct: number;
+    fwd_20d_win_rate_pct: number;
+    fwd_20d_avg_return_pct: number;
+    round_trip_cost_pct: number;
+  };
+  buy_now_plan: {
+    reference_price: number;
+    atr: number;
+    atr_pct: number;
+    stop_loss_price: number;
+    stop_loss_pct: number;
+    catastrophe_stop_price: number;
+    catastrophe_stop_pct: number;
+    breakeven_trigger_price: number;
+    breakeven_trigger_pct: number;
+    target_2atr_price: number;
+    target_2atr_pct: number;
+    suggested_position_pct: number;
+    strategy_win_rate_pct: number;
+    strategy_oos_win_rate_pct: number;
+    strategy_wilson_lb_pct: number;
+    strategy_trades: number;
+    strategy_profit_factor: number;
+  };
 }
 
 export interface TwPortfolioBacktestResult {
@@ -300,9 +382,12 @@ export interface TwHorizonSummary {
   avg_hold_days: number;
 }
 
+export type TwScreenSortMode = 'return_priority' | 'win_rate';
+
 export interface TwScreenedStock {
   symbol: string;
   name: string;
+  sector_name?: string;
   best_horizon: 'short' | 'medium' | 'long';
   horizon_label: string;
   win_rate_pct: number;
@@ -311,6 +396,17 @@ export interface TwScreenedStock {
   total_trades: number;
   profit_factor: number;
   cagr_pct: number;
+  total_return_pct?: number;
+  sharpe?: number;
+  return_priority_score?: number;
+  ret60_pct?: number;
+  adx_14?: number;
+  cmf_20?: number;
+  obv_slope_20?: number;
+  mfi_14?: number;
+  dist_52w_high_pct?: number;
+  bb_kc_ratio?: number;
+  sharpe_mom_60?: number;
   max_drawdown_pct: number;
   avg_hold_days: number;
   live_price: number | null;
@@ -319,9 +415,32 @@ export interface TwScreenedStock {
   open_position: TwOpenPosition | null;
 }
 
+export interface TwNearMissCandidate {
+  symbol: string;
+  name: string;
+  sector_name?: string;
+  best_horizon: 'short' | 'medium' | 'long';
+  close: number;
+  passed_checks: number;
+  total_checks: number;
+  missing_reasons: string[];
+  win_rate_pct: number;
+  wilson_lb_pct: number;
+  total_trades: number;
+  adx_14: number;
+  cmf_20: number;
+  dist_52w_high_pct: number;
+  rsi_3: number;
+}
+
 export interface TwScreenResult {
   scanned_count: number;
   qualified_count: number;
+  sort_by?: TwScreenSortMode;
+  market_breadth_pct?: number;
+  breadth_gate_blocked?: boolean;
+  analysis_close_date?: string | null;
+  near_miss_candidates?: TwNearMissCandidate[];
   best_overall_horizon: 'short' | 'medium' | 'long';
   horizon_summary: TwHorizonSummary[];
   qualified_stocks: TwScreenedStock[];
@@ -329,6 +448,27 @@ export interface TwScreenResult {
   portfolio_equity_curve: { time: string; equity: number }[];
   walkforward_metrics?: TwBacktestMetrics;
   walkforward_equity_curve?: { time: string; equity: number }[];
+}
+
+export interface StockSearchItem {
+  symbol: string;
+  name: string;
+  sector: string;
+  market: string;
+}
+
+export async function searchQuantStocks(query: string, market: MarketScope = 'us', limit = 10): Promise<StockSearchItem[]> {
+  try {
+    const res = await fetch(
+      `${QUANT_API_BASE}/api/stocks/search?market=${market}&q=${encodeURIComponent(query)}&limit=${limit}`,
+      { cache: 'no-store' },
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.items ?? [];
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchTwQuotes(symbols: string[], market: MarketScope = 'tw'): Promise<TwLiveQuote[]> {
@@ -386,15 +526,30 @@ export async function screenHighWinrateUniverse(params: {
   min_win_rate_pct?: number;
   horizon?: TwHorizonType;
   market?: MarketScope;
+  sort_by?: TwScreenSortMode;
+  force_refresh?: boolean;
 }): Promise<TwScreenResult> {
-  const res = await fetch(`${QUANT_API_BASE}/api/strategy/screen`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-  const payload = await res.json();
-  if (!res.ok) throw new Error(payload.error || `Screen API failed (${res.status})`);
-  return payload;
+  let res: Response;
+  try {
+    res = await fetch(`${QUANT_API_BASE}/api/strategy/screen`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+  } catch {
+    throw new Error(`無法連線至量化引擎 (${QUANT_API_BASE})，請確認後端 uvicorn 服務運行中`);
+  }
+  const rawText = await res.text();
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+  } catch {
+    throw new Error(`後端回應異常 (${res.status})：${rawText.slice(0, 120) || '空白回應'}`);
+  }
+  if (!res.ok) {
+    throw new Error(typeof payload.error === 'string' ? payload.error : `掃描 API 錯誤 (${res.status})`);
+  }
+  return payload as unknown as TwScreenResult;
 }
 
 export interface TwAuditHorizonRow {
@@ -536,6 +691,7 @@ export interface PaperOptimizationNote {
 export interface PaperBuyWatchItem {
   symbol: string;
   name: string;
+  sleeve?: string;
   sector_name?: string;
   sector_rank_pct?: number;
   ret60_rank_pct?: number;
@@ -573,6 +729,60 @@ export interface PaperExitWatchRule {
   rule_summary: string;
 }
 
+export interface PaperRecommendedCandidate {
+  symbol: string;
+  name: string;
+  sector_name: string;
+  close: number;
+  atr: number;
+  atr_pct: number;
+  planned_weight_pct: number;
+  planned_shares: number;
+  preset_stop_price: number;
+  catastrophe_stop_price: number;
+  preset_ratchet_price: number;
+  pullback_passed: number;
+  pullback_total: number;
+  pullback_rate_pct: number;
+  breakout_passed: number;
+  breakout_total: number;
+  breakout_rate_pct: number;
+  best_track: 'pullback' | 'breakout';
+  passed_checks: string[];
+  missing_checks: string[];
+  verdict: string;
+  verdict_tone: 'up' | 'warn' | 'down';
+  adx_14: number;
+  cmf_20: number;
+  dist_52w_high_pct: number;
+  rsi_3: number;
+}
+
+export interface PaperSoxLeadSignal {
+  available: boolean;
+  early_b5_active: boolean;
+  sox_date: string | null;
+  sox_close: number | null;
+  sox_ret20_pct: number | null;
+  sox_above_ema20: boolean;
+  effective_b5_breadth_min: number;
+}
+
+export interface PaperUsMacroSweep {
+  available: boolean;
+  sweep_active: boolean;
+  etf_symbol?: string;
+  qqq_ok: boolean;
+  credit_ok: boolean;
+  vix_ok: boolean;
+  breadth_ok: boolean;
+  vix: number | null;
+  vix_ratio: number | null;
+  qqq_close: number | null;
+  tqqq_close?: number | null;
+  sweep_frac_pct: number;
+}
+
 export interface PaperTomorrowPlan {
   analysis_close_date: string | null;
   generated_at: string | null;
@@ -580,7 +790,10 @@ export interface PaperTomorrowPlan {
   allow_new_entries: boolean;
   bear_defense_active?: boolean;
   trust_filter_active?: boolean;
+  sox_lead_signal?: PaperSoxLeadSignal | null;
+  us_macro_sweep?: PaperUsMacroSweep | null;
   buy_watchlist: PaperBuyWatchItem[];
+  recommended_candidates?: PaperRecommendedCandidate[];
   exit_watch_rules: PaperExitWatchRule[];
 }
 
@@ -588,7 +801,7 @@ export interface PaperTradingState {
   initialized: boolean;
   market?: MarketScope;
   currency?: 'NTD' | 'USD';
-  strategy_mode?: 'wave_compound' | 'defensive_short';
+  strategy_mode?: 'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short';
   initial_capital: number;
   cash: number;
   target_days: number;
@@ -669,6 +882,29 @@ export interface PaperTradingState {
     last_auto_market_date?: string | null;
     last_auto_run_at?: string | null;
   };
+  auto_ai_review_enabled?: boolean;
+  ai_reviews?: Array<{
+    review_key: string;
+    market?: MarketScope;
+    close_date: string;
+    timestamp: string;
+    status: string;
+    trigger_reasons: string[];
+    daily_return_pct?: number;
+    cum_return_pct?: number;
+    verdict: string;
+    summary: string;
+    missed_gainers: Array<{
+      symbol: string;
+      name: string;
+      sector?: string;
+      gain_pct: number;
+      prev_close: number;
+      close: number;
+      prev_signal: boolean;
+      reasons: string[];
+    }>;
+  }>;
 }
 
 export async function fetchPaperState(refresh = false, market: MarketScope = 'tw'): Promise<PaperTradingState> {
@@ -683,7 +919,7 @@ export async function startPaperChallenge(params: {
   odd_lot: boolean;
   top_n: number;
   hot_sector_filter?: boolean;
-  strategy_mode?: 'wave_compound' | 'defensive_short';
+  strategy_mode?: 'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short';
   market?: MarketScope;
 }): Promise<PaperTradingState> {
   const res = await fetch(`${QUANT_API_BASE}/api/paper/start`, {
@@ -718,6 +954,28 @@ export async function togglePaperAutoSchedule(enabled: boolean, market: MarketSc
   return data;
 }
 
+export async function triggerPaperAiReview(market: MarketScope = 'tw'): Promise<PaperTradingState> {
+  const res = await fetch(`${QUANT_API_BASE}/api/paper/ai-review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ market }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `呼叫 AI 分析失敗 (${res.status})`);
+  return data;
+}
+
+export async function togglePaperAiAutoReview(enabled: boolean, market: MarketScope = 'tw'): Promise<PaperTradingState> {
+  const res = await fetch(`${QUANT_API_BASE}/api/paper/ai-review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled, market }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `切換 AI 自動檢討失敗 (${res.status})`);
+  return data;
+}
+
 export async function adjustPaperStop(
   symbol: string,
   new_stop: number,
@@ -745,10 +1003,27 @@ export async function closePaperPosition(symbol: string, market: MarketScope = '
   return data;
 }
 
+export async function buyPaperPosition(
+  symbol: string,
+  market: MarketScope = 'tw',
+  weight_pct?: number,
+  sleeve?: string,
+): Promise<PaperTradingState> {
+  const res = await fetch(`${QUANT_API_BASE}/api/paper/buy`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ symbol, market, weight_pct, sleeve }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `自主模擬買進失敗 (${res.status})`);
+  return data;
+}
+
 export interface ReplayTrade {
   symbol: string;
   name: string;
   sector: string;
+  sleeve?: string;
   entry_date: string;
   exit_date: string;
   entry_price: number;
@@ -808,7 +1083,7 @@ export async function fetchReplay2026(params: {
   initial_capital?: number;
   odd_lot?: boolean;
   start_date?: string;
-  mode?: 'wave_compound' | 'defensive_short';
+  mode?: 'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short';
   market?: MarketScope;
 } = {}): Promise<Replay2026Result> {
   const mkt = params.market ?? 'tw';
@@ -817,10 +1092,148 @@ export async function fetchReplay2026(params: {
     initial_capital: String(params.initial_capital ?? (mkt === 'us' ? 10000 : 100000)),
     odd_lot: String(params.odd_lot ?? true),
     start_date: params.start_date ?? '2026-01-01',
-    mode: params.mode ?? 'wave_compound',
+    mode: params.mode ?? (mkt === 'us' ? 'wave_compound' : 'tri_engine'),
   });
   const res = await fetch(`${QUANT_API_BASE}/api/replay/2026?${qs.toString()}`, { cache: 'no-store' });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || `讀取 2026 回放失敗 (${res.status})`);
+  return data;
+}
+
+export interface TwDaytradeStrategyRow {
+  name: string;
+  total_return_pct: number;
+  cagr_pct: number;
+  sharpe: number;
+  max_drawdown_pct: number;
+  win_rate_pct: number;
+  profit_factor: number;
+  total_trades: number;
+  avg_return_pct: number;
+  is_win_rate_pct: number;
+  oos_win_rate_pct: number;
+  oos_pf: number;
+}
+
+export interface TwDaytradeNaiveBenchmark {
+  name: string;
+  trades: number;
+  gross_avg_pct: number;
+  net_avg_pct: number;
+  win_rate_pct: number;
+  verdict: string;
+}
+
+export interface TwDaytradeWatchItem {
+  symbol: string;
+  name: string;
+  sector: string;
+  last_close: number;
+  prev_close: number;
+  sma60: number;
+  atr_pct: number;
+  rsi2: number;
+  live_open: number | null;
+  live_price: number | null;
+  live_gap_pct: number | null;
+  trigger_price: number;
+  trigger_price_35: number;
+  trigger_price_40: number;
+  trigger_price_z15?: number;
+  stop_price: number;
+  planned_shares: number;
+  quote_time: string;
+}
+
+export interface TwDaytradeTrade {
+  symbol: string;
+  name: string;
+  sector: string;
+  date: string;
+  gap_pct: number;
+  entry_price: number;
+  exit_price: number;
+  shares: number;
+  net_pnl: number;
+  return_pct: number;
+  exit_reason: string;
+}
+
+export interface TwDaytradeResult {
+  config: {
+    initial_capital: number;
+    gap_threshold_pct: number;
+    stop_pct: number;
+    slippage_bps: number;
+    exclude_summer_div: boolean;
+    rsi2_cap: number | null;
+    long_only: boolean;
+  };
+  metrics: {
+    final_equity: number;
+    total_return_pct: number;
+    cagr_pct: number;
+    sharpe: number;
+    sortino: number;
+    calmar: number;
+    max_drawdown_pct: number;
+    win_rate_pct: number;
+    profit_factor: number;
+    total_trades: number;
+    avg_return_pct: number;
+    wilson_lb_pct: number;
+    p_value: number;
+    round_trip_cost_pct: number;
+  };
+  yearly_returns: { year: number; return_pct: number; end_equity: number }[];
+  is_audit: { trades: number; win_rate_pct: number; profit_factor: number; avg_return_pct: number };
+  oos_audit: { trades: number; win_rate_pct: number; profit_factor: number; avg_return_pct: number };
+  equity_curve: { time: string; equity: number; drawdown_pct: number }[];
+  recent_trades: TwDaytradeTrade[];
+  stock_charts: {
+    symbol: string;
+    name: string;
+    sector: string;
+    trade_count: number;
+    win_count: number;
+    net_pnl: number;
+    candles: TwCandle[];
+    markers: TwMarker[];
+    trades: TwDaytradeTrade[];
+  }[];
+  strategy_matrix: TwDaytradeStrategyRow[];
+  naive_benchmarks: TwDaytradeNaiveBenchmark[];
+  live_desk: {
+    eligible_sma60_count: number;
+    triggered_today: TwDaytradeWatchItem[];
+    premarket_watch: TwDaytradeWatchItem[];
+  };
+}
+
+export async function fetchTwDaytradeAnalysis(params: {
+  initial_capital?: number;
+  gap_threshold_pct?: number;
+  z_gap_threshold?: number | null;
+  stop_pct?: number;
+  slippage_bps?: number;
+  exclude_summer_div?: boolean;
+  rsi2_cap?: number | null;
+} = {}): Promise<TwDaytradeResult> {
+  const qs = new URLSearchParams({
+    initial_capital: String(params.initial_capital ?? 1_000_000),
+    gap_threshold_pct: String(params.gap_threshold_pct ?? -4.0),
+    stop_pct: String(params.stop_pct ?? 0.0),
+    slippage_bps: String(params.slippage_bps ?? 10.0),
+    exclude_summer_div: String(params.exclude_summer_div ?? false),
+  });
+  if (params.z_gap_threshold != null) {
+    qs.set('z_gap_threshold', String(params.z_gap_threshold));
+  }
+  if (params.rsi2_cap != null) {
+    qs.set('rsi2_cap', String(params.rsi2_cap));
+  }
+  const res = await fetch(`${QUANT_API_BASE}/api/daytrade/analyze?${qs.toString()}`, { cache: 'no-store' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `讀取台股當沖分析失敗 (${res.status})`);
   return data;
 }

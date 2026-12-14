@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 import json
+import time
 from typing import Any
 
 import numpy as np
@@ -17,6 +18,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from quant_engine.backtester import PortfolioBacktestConfig, run_portfolio_backtest, run_walk_forward
+from quant_engine.daytrade import run_tw_daytrade_analysis
 from quant_engine.data_sources import (
     fetch_liquid_tw_universe,
     fetch_market_snapshot,
@@ -30,6 +32,7 @@ from quant_engine.indicators import compute_stock_features
 from quant_engine.strategies import (
     HORIZON_SPECS,
     compute_horizon_features,
+    compute_stock_entry_diagnostic,
     run_horizon_backtest,
     screen_high_winrate_stocks,
     select_best_horizon,
@@ -44,13 +47,17 @@ from quant_engine.rigorous_audit import (
 )
 from quant_engine.paper_trader import (
     adjust_position_stop,
+    ensure_recommended_candidates,
     init_paper_account,
     load_paper_state,
+    manual_buy_position,
     manual_close_position,
     refresh_live_mtm,
     run_daily_cycle,
     run_scheduled_paper_tick,
+    set_ai_auto_review,
     set_auto_schedule,
+    trigger_manual_ai_review,
 )
 from quant_engine.replay import run_causal_2026_replay
 from quant_engine.us_market import (
@@ -174,7 +181,7 @@ async def get_stock_analysis(request: Request) -> JSONResponse:
                 live_quote = None
 
         feats_legacy = compute_stock_features(hist)
-        h_feats = compute_horizon_features(hist, atr_pct_min=0.015 if is_us else 0.022)
+        h_feats = compute_horizon_features(hist, atr_pct_min=0.018 if is_us else 0.022)
         fee_disc = 0.0 if is_us else 0.28
         tax_r = 0.0 if is_us else 0.003
         slip_bps = 5.0
@@ -227,13 +234,68 @@ async def get_stock_analysis(request: Request) -> JSONResponse:
             for h in ("short", "medium", "long")
         ]
 
+        last_hf = h_feats.iloc[-1]
+        quant_summary = {
+            "adx_14": round(float(last_hf.get("ADX_14", 20.0)), 1),
+            "di_spread": round(float(last_hf.get("DI_Spread", 0.0)), 1),
+            "cmf_20": round(float(last_hf.get("CMF_20", 0.0)), 3),
+            "obv_slope_20": round(float(last_hf.get("OBV_Slope_20", 0.0)), 3),
+            "mfi_14": round(float(last_hf.get("MFI_14", 50.0)), 1),
+            "dist_52w_high_pct": round(float(last_hf.get("Dist_52W_High", -0.2)) * 100.0, 1),
+            "bb_kc_ratio": round(float(last_hf.get("BB_KC_Ratio", 1.2)), 2),
+            "sharpe_mom_60": round(float(last_hf.get("Sharpe_Mom_60", 0.0)), 2),
+            "ret60_pct": round(float(last_hf.get("Ret60", 0.0)) * 100.0, 1),
+        }
+
+        # Reuse latest cached market breadth from screen cache or paper state (zero extra latency)
+        mkt_breadth_pct: Optional[float] = None
+        for ck, (_, cpayload) in _SCREEN_CACHE.items():
+            if ck[0] == mkt and isinstance(cpayload, dict) and cpayload.get("market_breadth_pct") is not None:
+                mkt_breadth_pct = float(cpayload["market_breadth_pct"])
+                break
+        if mkt_breadth_pct is None:
+            try:
+                pst = load_paper_state(mkt)
+                if pst.get("latest_breadth_pct") is not None:
+                    mkt_breadth_pct = float(pst["latest_breadth_pct"])
+            except Exception:
+                pass
+
+        live_px = float(live_quote["price"]) if (isinstance(live_quote, dict) and live_quote.get("price") is not None) else None
+        entry_diagnostic = compute_stock_entry_diagnostic(
+            h_feats,
+            chosen_res=chosen_res,
+            is_us=is_us,
+            ref_price=live_px,
+            market_breadth_pct=mkt_breadth_pct,
+        )
+
+        # Resolve human-readable stock name from live quote or cached universe (zero extra network calls)
+        stock_name = ""
+        if isinstance(live_quote, dict) and live_quote.get("name") and str(live_quote["name"]).strip() != symbol:
+            stock_name = str(live_quote["name"]).strip()
+        if not stock_name:
+            try:
+                uni_items = fetch_us_universe(top_n=250) if is_us else fetch_liquid_tw_universe(top_n=220)
+                for u in uni_items:
+                    if u.get("symbol") == symbol and u.get("name"):
+                        stock_name = str(u["name"]).strip()
+                        break
+            except Exception:
+                pass
+        if not stock_name:
+            stock_name = symbol
+
         return JSONResponse(
             {
                 "symbol": symbol,
+                "name": stock_name,
                 "horizon": chosen_h,
                 "horizon_label": HORIZON_SPECS[chosen_h].label,
                 "best_horizon": best_h,
                 "horizon_comparison": horizon_comparison,
+                "quant_summary": quant_summary,
+                "entry_diagnostic": entry_diagnostic,
                 "live_quote": live_quote,
                 "metrics": chosen_res.metrics,
                 "oos_metrics": chosen_res.oos_metrics,
@@ -358,22 +420,21 @@ async def get_today_radar(request: Request) -> JSONResponse:
     )
 
 
-async def post_strategy_screen(request: Request) -> JSONResponse:
-    try:
-        body = await request.json()
-    except json.JSONDecodeError:
-        body = {}
+_SCREEN_CACHE: dict[tuple, tuple[float, dict]] = {}
+_SCREEN_CACHE_TTL_SECONDS = 600.0
 
-    mkt = _resolve_market(body.get("market"))
-    is_us = mkt == "us"
-    top_n = max(10, min(int(body.get("top_n", 180 if is_us else 200)), 180 if is_us else 220))
-    years = max(1, min(int(body.get("years", 3)), 6))
-    min_win_rate = float(body.get("min_win_rate_pct", 50.0))
-    hot_sector_filter = bool(body.get("hot_sector_filter", True))
-    horizon_filter = body.get("horizon")
-    if horizon_filter not in ("short", "medium", "long"):
-        horizon_filter = None
 
+def _run_strategy_screen_sync(
+    *,
+    mkt: str,
+    is_us: bool,
+    top_n: int,
+    years: int,
+    min_win_rate: float,
+    hot_sector_filter: bool,
+    horizon_filter: str | None,
+    sort_by: str,
+) -> tuple[dict | None, str | None, int]:
     if is_us:
         universe = fetch_us_universe(top_n=top_n)
         name_map = {item["symbol"]: item.get("name", item["symbol"]) for item in universe}
@@ -385,10 +446,10 @@ async def post_strategy_screen(request: Request) -> JSONResponse:
         name_map = {item["symbol"]: item.get("name", item["symbol"]) for item in universe}
         market_hints = {item["symbol"]: item.get("market", "TWSE") for item in universe}
         sector_map = fetch_tw_sector_map()
-        ohlcv_map = fetch_universe_histories(universe, years=years, include_chips=True)
+        ohlcv_map = fetch_universe_histories(universe, years=years, cache_ttl_seconds=86400, include_chips=True)
 
     if not ohlcv_map:
-        return JSONResponse({"error": "Failed to load universe historical data"}, status_code=502)
+        return None, "無法取得歷史股價資料（Yahoo / 交易所暫時無回應，請稍後重試）", 502
 
     screened = screen_high_winrate_stocks(
         ohlcv_map,
@@ -398,10 +459,11 @@ async def post_strategy_screen(request: Request) -> JSONResponse:
         horizon_filter=horizon_filter,
         sector_map=sector_map,
         hot_sector_filter=hot_sector_filter,
-        atr_pct_min=0.015 if is_us else 0.022,
+        atr_pct_min=0.018 if is_us else 0.022,
         fee_discount=0.0 if is_us else 0.28,
         tax_rate=0.0 if is_us else 0.003,
         slippage_bps=5.0,
+        sort_by=sort_by,
     )
     screened["market"] = mkt
 
@@ -420,7 +482,54 @@ async def post_strategy_screen(request: Request) -> JSONResponse:
         row["live_price"] = lq.get("price") if lq else None
         row["live_change_pct"] = lq.get("change_pct") if lq else None
 
-    return JSONResponse(screened)
+    return screened, None, 200
+
+
+async def post_strategy_screen(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = {}
+
+    mkt = _resolve_market(body.get("market"))
+    is_us = mkt == "us"
+    top_n = max(10, min(int(body.get("top_n", 180 if is_us else 200)), 180 if is_us else 220))
+    years = max(1, min(int(body.get("years", 3)), 6))
+    min_win_rate = float(body.get("min_win_rate_pct", 50.0))
+    hot_sector_filter = bool(body.get("hot_sector_filter", True))
+    horizon_filter = body.get("horizon")
+    if horizon_filter not in ("short", "medium", "long"):
+        horizon_filter = None
+    sort_by = body.get("sort_by")
+    if sort_by not in ("return_priority", "win_rate"):
+        sort_by = "win_rate" if is_us else "return_priority"
+    force_refresh = bool(body.get("force_refresh", False))
+
+    cache_key = (mkt, top_n, years, round(min_win_rate, 2), hot_sector_filter, horizon_filter, sort_by)
+    now_ts = time.time()
+    if not force_refresh and cache_key in _SCREEN_CACHE:
+        cached_ts, cached_payload = _SCREEN_CACHE[cache_key]
+        if (now_ts - cached_ts) < _SCREEN_CACHE_TTL_SECONDS:
+            return JSONResponse(cached_payload)
+
+    try:
+        screened, err_msg, status_code = await asyncio.to_thread(
+            _run_strategy_screen_sync,
+            mkt=mkt,
+            is_us=is_us,
+            top_n=top_n,
+            years=years,
+            min_win_rate=min_win_rate,
+            hot_sector_filter=hot_sector_filter,
+            horizon_filter=horizon_filter,
+            sort_by=sort_by,
+        )
+        if err_msg or screened is None:
+            return JSONResponse({"error": err_msg or "Screen failed"}, status_code=status_code)
+        _SCREEN_CACHE[cache_key] = (time.time(), screened)
+        return JSONResponse(screened)
+    except Exception as exc:
+        return JSONResponse({"error": f"掃描執行例外：{exc}"}, status_code=500)
 
 
 async def get_wiki_summary(request: Request) -> JSONResponse:
@@ -458,6 +567,8 @@ async def get_paper_state_endpoint(request: Request) -> JSONResponse:
     refresh = request.query_params.get("refresh", "false").lower() == "true"
     try:
         state = refresh_live_mtm(market=mkt) if refresh else load_paper_state(market=mkt)
+        if state.get("initialized") and not (state.get("tomorrow_plan") or {}).get("recommended_candidates"):
+            state = await asyncio.to_thread(ensure_recommended_candidates, mkt, False)
         return JSONResponse(state)
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
@@ -471,6 +582,7 @@ async def post_paper_start(request: Request) -> JSONResponse:
     mkt = _resolve_market(body.get("market") or request.query_params.get("market"))
     default_cap = 100_000 if mkt == "us" else 1_000_000
     default_topn = 180 if mkt == "us" else 200
+    default_mode = "wave_compound" if mkt == "us" else "tri_engine"
     try:
         state = init_paper_account(
             initial_capital=float(body.get("initial_capital", default_cap)),
@@ -478,7 +590,7 @@ async def post_paper_start(request: Request) -> JSONResponse:
             odd_lot=bool(body.get("odd_lot", True)),
             top_n=int(body.get("top_n", default_topn)),
             hot_sector_filter=bool(body.get("hot_sector_filter", True)),
-            strategy_mode=str(body.get("strategy_mode", "wave_compound")),
+            strategy_mode=str(body.get("strategy_mode", default_mode)),
             auto_run_day1=bool(body.get("auto_run_day1", True)),
             market=mkt,
         )
@@ -517,6 +629,23 @@ async def post_paper_adjust_stop(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
 
+async def post_paper_buy(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+        mkt = _resolve_market(body.get("market") or request.query_params.get("market"))
+        weight_raw = body.get("weight_pct")
+        state = await asyncio.to_thread(
+            manual_buy_position,
+            str(body["symbol"]),
+            market=mkt,
+            weight_pct=float(weight_raw) if weight_raw is not None else None,
+            sleeve=str(body["sleeve"]) if body.get("sleeve") else None,
+        )
+        return JSONResponse(state)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
 async def post_paper_close(request: Request) -> JSONResponse:
     try:
         body = await request.json()
@@ -540,23 +669,148 @@ async def post_paper_schedule(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
 
+async def post_paper_ai_review(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        body = {}
+    mkt = _resolve_market(body.get("market") or request.query_params.get("market"))
+    try:
+        if "enabled" in body:
+            state = set_ai_auto_review(enabled=bool(body["enabled"]), market=mkt)
+        else:
+            state = trigger_manual_ai_review(market=mkt, force=True)
+        return JSONResponse(state)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
 async def get_replay_2026(request: Request) -> JSONResponse:
     try:
         mkt = _resolve_market(request.query_params.get("market"))
         default_cap = "10000" if mkt == "us" else "100000"
         cap = float(request.query_params.get("initial_capital", default_cap))
         odd_lot = request.query_params.get("odd_lot", "true").lower() != "false"
-        start_dt = request.query_params.get("start_date", "2026-01-01")
-        mode = request.query_params.get("mode", "wave_compound")
+        start_month_raw = request.query_params.get("start_month")
+        if start_month_raw is not None:
+            sm = max(1, min(12, int(start_month_raw)))
+            start_dt = f"2026-{sm:02d}-01"
+        else:
+            start_dt = str(request.query_params.get("start_date", "2026-01-01")).strip()
+            pd.Timestamp(start_dt)
+        mode = request.query_params.get("mode", "wave_compound" if mkt == "us" else "tri_engine")
         data = run_causal_2026_replay(initial_capital=cap, odd_lot=odd_lot, start_date=start_dt, mode=mode, market=mkt)
         return JSONResponse(data)
+    except ValueError as exc:
+        return JSONResponse({"error": f"Invalid parameter: {exc}"}, status_code=400)
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+async def get_daytrade_analyze(request: Request) -> JSONResponse:
+    try:
+        cap = float(request.query_params.get("initial_capital", "1000000"))
+        gap_thr = float(request.query_params.get("gap_threshold_pct", "-4.0"))
+        z_raw = request.query_params.get("z_gap_threshold")
+        z_thr = float(z_raw) if (z_raw is not None and z_raw.strip() != "") else None
+        stop_pct = float(request.query_params.get("stop_pct", "0.0"))
+        slip_bps = float(request.query_params.get("slippage_bps", "10.0"))
+        excl_summer = request.query_params.get("exclude_summer_div", "false").lower() == "true"
+        rsi2_raw = request.query_params.get("rsi2_cap")
+        rsi2_cap = float(rsi2_raw) if (rsi2_raw is not None and rsi2_raw.strip() != "") else None
+        data = run_tw_daytrade_analysis(
+            initial_capital=cap,
+            gap_threshold_pct=gap_thr,
+            z_gap_threshold=z_thr,
+            stop_pct=stop_pct,
+            slippage_bps=slip_bps,
+            exclude_summer_div=excl_summer,
+            rsi2_cap=rsi2_cap,
+        )
+        return JSONResponse(data)
+    except ValueError as exc:
+        return JSONResponse({"error": f"Invalid parameter: {exc}"}, status_code=400)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+async def get_stocks_search(request: Request) -> JSONResponse:
+    """Fast ticker / Chinese & English company name autocomplete across full US or TW universe."""
+    mkt = _resolve_market(request.query_params.get("market"))
+    is_us = mkt == "us"
+    q = (request.query_params.get("q") or "").strip().lower()
+    limit = max(1, min(int(request.query_params.get("limit", "12")), 30))
+
+    items: list[dict[str, str]] = []
+    seen: set[str] = set()
+    if is_us:
+        sec_map = fetch_us_sector_map()
+        for item in fetch_us_universe(top_n=250):
+            sym = item["symbol"]
+            if sym in seen:
+                continue
+            seen.add(sym)
+            sec = sec_map.get(sym, {})
+            name = item.get("name") or sec.get("company") or sym
+            items.append({"symbol": sym, "name": name, "sector": sec.get("name", ""), "market": "US"})
+        for sym, sec in sec_map.items():
+            if sym in seen:
+                continue
+            seen.add(sym)
+            items.append({"symbol": sym, "name": sec.get("company", sym), "sector": sec.get("name", ""), "market": "US"})
+    else:
+        sec_map = fetch_tw_sector_map()
+        for item in fetch_liquid_tw_universe(top_n=300):
+            sym = item["symbol"]
+            if sym in seen:
+                continue
+            seen.add(sym)
+            sec = sec_map.get(sym, {})
+            items.append(
+                {
+                    "symbol": sym,
+                    "name": item.get("name") or sym,
+                    "sector": sec.get("name", ""),
+                    "market": item.get("market", "TWSE"),
+                }
+            )
+        for sym, sec in sec_map.items():
+            if sym in seen:
+                continue
+            seen.add(sym)
+            items.append({"symbol": sym, "name": sec.get("company", sym), "sector": sec.get("name", ""), "market": "TW"})
+
+    if not q:
+        return JSONResponse({"market": mkt, "items": items[:limit]})
+
+    scored: list[tuple[int, dict[str, str]]] = []
+    for it in items:
+        sym_l = it["symbol"].lower()
+        name_l = it["name"].lower()
+        sec_l = it["sector"].lower()
+        if sym_l == q:
+            rank = 0
+        elif sym_l.startswith(q):
+            rank = 1
+        elif name_l.startswith(q):
+            rank = 2
+        elif q in sym_l:
+            rank = 3
+        elif q in name_l:
+            rank = 4
+        elif q in sec_l:
+            rank = 5
+        else:
+            continue
+        scored.append((rank, it))
+    scored.sort(key=lambda x: (x[0], len(x[1]["symbol"]), x[1]["symbol"]))
+    return JSONResponse({"market": mkt, "items": [x[1] for x in scored[:limit]]})
 
 
 routes = [
     Route("/health", health, methods=["GET"]),
     Route("/api/quotes", get_quotes, methods=["GET"]),
+    Route("/api/stocks/search", get_stocks_search, methods=["GET"]),
     Route("/api/market/snapshot", get_market_snapshot_endpoint, methods=["GET"]),
     Route("/api/stock/{symbol}/analysis", get_stock_analysis, methods=["GET"]),
     Route("/api/backtest/portfolio", post_portfolio_backtest, methods=["POST"]),
@@ -568,9 +822,12 @@ routes = [
     Route("/api/paper/start", post_paper_start, methods=["POST"]),
     Route("/api/paper/step", post_paper_step, methods=["POST"]),
     Route("/api/paper/adjust-stop", post_paper_adjust_stop, methods=["POST"]),
+    Route("/api/paper/buy", post_paper_buy, methods=["POST"]),
     Route("/api/paper/close", post_paper_close, methods=["POST"]),
     Route("/api/paper/schedule", post_paper_schedule, methods=["POST"]),
+    Route("/api/paper/ai-review", post_paper_ai_review, methods=["POST"]),
     Route("/api/replay/2026", get_replay_2026, methods=["GET"]),
+    Route("/api/daytrade/analyze", get_daytrade_analyze, methods=["GET"]),
 ]
 
 

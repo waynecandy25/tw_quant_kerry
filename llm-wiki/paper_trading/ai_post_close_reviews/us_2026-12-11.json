@@ -1,0 +1,98 @@
+{
+  "review_key": "us_2026-12-11",
+  "market": "us",
+  "close_date": "2026-12-11",
+  "timestamp": "2026-12-13 14:22:02",
+  "status": "SKIPPED_NO_EDGE_ZERO_TOKEN",
+  "pid": null,
+  "trigger_reasons": [
+    "漏抓 4 檔漲幅 ≥5% 標的 (AVGO(+8.7%), MU(+6.6%), META(+5.8%))"
+  ],
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "missed_gainers": [
+    {
+      "symbol": "AVGO",
+      "name": "Broadcom 博通",
+      "sector": "半導體與設備",
+      "gain_pct": 8.72,
+      "prev_close": 322.66,
+      "close": 350.8,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR40/量1.06x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.10<0.20",
+        "非超賣回檔(Z5=1.43, RSI3=61.0)",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "MU",
+      "name": "Micron 美光",
+      "sector": "半導體與設備",
+      "gain_pct": 6.62,
+      "prev_close": 709.77,
+      "close": 756.75,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR13/量1.15x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.12<0.20",
+        "非超賣回檔(Z5=0.19, RSI3=50.6)",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "META",
+      "name": "Meta Platforms",
+      "sector": "網際網路與媒體",
+      "gain_pct": 5.85,
+      "prev_close": 649.34,
+      "close": 687.34,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "空頭防禦未過(Ret60 PR43/量0.70x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.07<0.20",
+        "非超賣回檔(Z5=0.14, RSI3=54.9)",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "ASML",
+      "name": "ASML 艾司摩爾",
+      "sector": "半導體與設備",
+      "gain_pct": 5.3,
+      "prev_close": 1247.01,
+      "close": 1313.11,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR16/量1.05x)",
+        "非上升多頭排列",
+        "前日K棒未止穩"
+      ]
+    }
+  ],
+  "prescreen": {
+    "beats_baseline": false,
+    "tested": 5,
+    "baseline": {
+      "is_cagr": 39.86,
+      "is_sharpe": 1.36,
+      "ytd_ret": 80.35,
+      "ytd_sharpe": 1.92
+    },
+    "best_candidate": null
+  },
+  "verdict": "PYTHON_SCREENED_KEPT_ORIGINAL",
+  "summary": "已執行 0-Token Python 本地預篩（測試 5 組候選參數），尚無候選能同時勝過現行 C0 基準（且非緊急大回撤），省下 AI Token 並維持原版策略。",
+  "review_file": "/Users/kerrywen/tw_quant_web/llm-wiki/paper_trading/ai_post_close_reviews/us_2026-12-11.json"
+}

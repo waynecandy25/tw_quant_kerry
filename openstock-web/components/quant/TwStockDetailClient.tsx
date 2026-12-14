@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Activity, ArrowLeft, RefreshCw, ShieldAlert, TrendingUp } from 'lucide-react';
 import Panel from '@/components/Panel';
+import StockEntryDiagnosticCard from '@/components/quant/StockEntryDiagnosticCard';
 import TwCandlestickChart from '@/components/quant/TwCandlestickChart';
 import {
   type MarketScope,
@@ -116,6 +117,12 @@ export default function TwStockDetailClient({ symbol, market }: { symbol: string
     });
   }
 
+  const resolvedStockName =
+    (data?.name && data.name !== bare ? data.name : '')
+    || (lq?.name && lq.name !== bare ? lq.name : '')
+    || (stockName && stockName !== bare ? stockName : '');
+  const titleWithName = resolvedStockName ? `${bare} ${resolvedStockName}` : bare;
+
   return (
     <>
       <section className="hatch">
@@ -124,7 +131,7 @@ export default function TwStockDetailClient({ symbol, market }: { symbol: string
             <span className="logo-well is-brand size-11 mono font-bold">{bare.slice(0, 2)}</span>
             <div className="min-w-0">
               <h1 className="truncate text-xl font-bold tracking-[-0.03em]">
-                {bare} {lq?.name && lq.name !== bare ? lq.name : stockName}
+                {titleWithName}
               </h1>
               <p className="mono truncate text-[12.5px] text-faint">
                 {isUs ? '美股市場 (US)' : (lq?.market === 'TPEx' ? '上櫃' : '上市')} · {data?.horizon_label ?? '計算中'} · {isUs ? 'Yahoo Finance 報價 (零證交稅回測)' : '證交所即時報價'}
@@ -265,8 +272,86 @@ export default function TwStockDetailClient({ symbol, market }: { symbol: string
             </div>
           </Panel>
 
+          {data.entry_diagnostic && (
+            <Panel
+              title={`${titleWithName} 結構達標率與現價買進勝率試算`}
+              sub="依 6 大多頭與回踩條件檢核結構完整度，並回測該股歷史同位階現價買進之 5 / 10 / 20 日實證勝率與風控價位"
+            >
+              <StockEntryDiagnosticCard
+                symbol={bare}
+                name={resolvedStockName}
+                diagnostic={data.entry_diagnostic}
+                market={isUs ? 'us' : 'tw'}
+              />
+            </Panel>
+          )}
+
+          {data.quant_summary && (
+            <Panel
+              title={`${bare} 8 大量化微結構體檢（當下最新收盤狀態）`}
+              sub="嚴格因果計算之趨勢強度、主力資金流與距 52 週高點位置"
+            >
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+                <div className="card p-3">
+                  <span className="kicker">ADX 趨勢強度</span>
+                  <p className={cn('mt-1 num text-base font-bold', data.quant_summary.adx_14 >= 18 ? 'text-up' : 'text-faint')}>
+                    {data.quant_summary.adx_14.toFixed(1)}
+                  </p>
+                  <span className="text-[11px] text-faint">{data.quant_summary.adx_14 >= 20 ? '強勢趨勢' : data.quant_summary.adx_14 >= 18 ? '趨勢成形' : '盤整偏弱'}</span>
+                </div>
+                <div className="card p-3">
+                  <span className="kicker">CMF 資金流</span>
+                  <p className={cn('mt-1 num text-base font-bold', data.quant_summary.cmf_20 >= 0 ? 'text-up' : 'text-down')}>
+                    {data.quant_summary.cmf_20 >= 0 ? '+' : ''}{data.quant_summary.cmf_20.toFixed(3)}
+                  </p>
+                  <span className="text-[11px] text-faint">{data.quant_summary.cmf_20 > 0 ? '主力吸籌' : '資金流出'}</span>
+                </div>
+                <div className="card p-3">
+                  <span className="kicker">OBV 20D斜率</span>
+                  <p className={cn('mt-1 num text-base font-bold', data.quant_summary.obv_slope_20 >= 0 ? 'text-up' : 'text-down')}>
+                    {data.quant_summary.obv_slope_20 >= 0 ? '+' : ''}{data.quant_summary.obv_slope_20.toFixed(3)}
+                  </p>
+                  <span className="text-[11px] text-faint">量價累計</span>
+                </div>
+                <div className="card p-3">
+                  <span className="kicker">MFI 資金RSI</span>
+                  <p className="mt-1 num text-base font-bold">{data.quant_summary.mfi_14.toFixed(1)}</p>
+                  <span className="text-[11px] text-faint">{data.quant_summary.mfi_14 >= 80 ? '高檔過熱' : data.quant_summary.mfi_14 <= 25 ? '量價超賣' : '健康區間'}</span>
+                </div>
+                <div className="card p-3">
+                  <span className="kicker">距52週高點</span>
+                  <p className={cn('mt-1 num text-base font-bold', data.quant_summary.dist_52w_high_pct >= -15 ? 'text-up' : 'text-warn')}>
+                    {data.quant_summary.dist_52w_high_pct >= 0 ? '+' : ''}{data.quant_summary.dist_52w_high_pct.toFixed(1)}%
+                  </p>
+                  <span className="text-[11px] text-faint">{data.quant_summary.dist_52w_high_pct >= -10 ? '近創高少套牢' : '中長回撤'}</span>
+                </div>
+                <div className="card p-3">
+                  <span className="kicker">BB/KC 擠壓比</span>
+                  <p className={cn('mt-1 num text-base font-bold', data.quant_summary.bb_kc_ratio < 1 ? 'text-brand-ink' : '')}>
+                    {data.quant_summary.bb_kc_ratio.toFixed(2)}
+                  </p>
+                  <span className="text-[11px] text-faint">{data.quant_summary.bb_kc_ratio < 1 ? '布林壓縮蓄勢' : '通道張開'}</span>
+                </div>
+                <div className="card p-3">
+                  <span className="kicker">Sharpe動能60</span>
+                  <p className={cn('mt-1 num text-base font-bold', data.quant_summary.sharpe_mom_60 > 0 ? 'text-up' : 'text-down')}>
+                    {data.quant_summary.sharpe_mom_60 >= 0 ? '+' : ''}{data.quant_summary.sharpe_mom_60.toFixed(2)}
+                  </p>
+                  <span className="text-[11px] text-faint">風險調整動能</span>
+                </div>
+                <div className="card p-3">
+                  <span className="kicker">60日漲跌幅</span>
+                  <p className={cn('mt-1 num text-base font-bold', data.quant_summary.ret60_pct >= 0 ? 'text-up' : 'text-down')}>
+                    {data.quant_summary.ret60_pct >= 0 ? '+' : ''}{data.quant_summary.ret60_pct.toFixed(1)}%
+                  </p>
+                  <span className="text-[11px] text-faint">DI差 {data.quant_summary.di_spread >= 0 ? '+' : ''}{data.quant_summary.di_spread.toFixed(1)}</span>
+                </div>
+              </div>
+            </Panel>
+          )}
+
           <Panel
-            title={`${bare} K 線、即時股價與進出場停損停利線`}
+            title={`${titleWithName} K 線、即時股價與進出場停損停利線`}
             sub="白色實線 = 即時現價（每15秒自動更新）｜橘/紅虛線 = 動態停損線｜紅箭頭「買進」= 進場點｜綠/橘箭頭「賣出」= 出場點"
           >
             <TwCandlestickChart

@@ -1,0 +1,132 @@
+{
+  "review_key": "tw_2026-12-11",
+  "market": "tw",
+  "close_date": "2026-12-11",
+  "timestamp": "2026-12-12 09:51:18",
+  "status": "SKIPPED_NO_EDGE_ZERO_TOKEN",
+  "pid": null,
+  "trigger_reasons": [
+    "漏抓 6 檔漲幅 ≥5% 標的 (6221(+9.9%), 3564(+9.9%), 6614(+9.8%))"
+  ],
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "missed_gainers": [
+    {
+      "symbol": "6221",
+      "name": "晉泰",
+      "sector": "資訊服務",
+      "gain_pct": 9.95,
+      "prev_close": 37.7,
+      "close": 41.45,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 28.5% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "空頭防禦未過(Ret60 PR95/量0.85x)",
+        "路徑效率ER20=0.16<0.20",
+        "非超賣回檔(Z5=-0.24, RSI3=55.3)",
+        "投信20日未買超"
+      ]
+    },
+    {
+      "symbol": "3564",
+      "name": "其陽",
+      "sector": "通信網路",
+      "gain_pct": 9.87,
+      "prev_close": 54.7,
+      "close": 60.1,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 28.5% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "族群熱度PR60<65",
+        "空頭防禦未過(Ret60 PR82/量0.54x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.02<0.20",
+        "非超賣回檔(Z5=1.53, RSI3=88.0)",
+        "投信20日未買超"
+      ]
+    },
+    {
+      "symbol": "6614",
+      "name": "資拓宏宇",
+      "sector": "數位雲端",
+      "gain_pct": 9.82,
+      "prev_close": 50.9,
+      "close": 55.9,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 28.5% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "非超賣回檔(Z5=-0.41, RSI3=47.0)",
+        "投信20日未買超"
+      ]
+    },
+    {
+      "symbol": "6425",
+      "name": "易發",
+      "sector": "電機機械",
+      "gain_pct": 8.63,
+      "prev_close": 68.4,
+      "close": 74.3,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 28.5% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "族群熱度PR47<65",
+        "空頭防禦未過(Ret60 PR82/量0.58x)",
+        "非上升多頭排列",
+        "非超賣回檔(Z5=0.15, RSI3=52.2)",
+        "前日K棒未止穩",
+        "投信20日未買超"
+      ]
+    },
+    {
+      "symbol": "5475",
+      "name": "德宏",
+      "sector": "電子零組件",
+      "gain_pct": 7.87,
+      "prev_close": 152.5,
+      "close": 164.5,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 28.5% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "族群熱度PR13<65",
+        "空頭防禦未過(Ret60 PR52/量0.90x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.14<0.20",
+        "非超賣回檔(Z5=0.03, RSI3=52.3)",
+        "投信20日未買超"
+      ]
+    },
+    {
+      "symbol": "4174",
+      "name": "浩鼎",
+      "sector": "生技醫療",
+      "gain_pct": 6.43,
+      "prev_close": 99.6,
+      "close": 106.0,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 28.5% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "非超賣回檔(Z5=1.49, RSI3=88.9)"
+      ]
+    }
+  ],
+  "prescreen": {
+    "beats_baseline": false,
+    "tested": 5,
+    "baseline": {
+      "is_cagr": 23.43,
+      "is_sharpe": 0.92,
+      "ytd_ret": 115.23,
+      "ytd_sharpe": 1.82
+    },
+    "best_candidate": null
+  },
+  "verdict": "PYTHON_SCREENED_KEPT_ORIGINAL",
+  "summary": "已執行 0-Token Python 本地預篩（測試 5 組候選參數），尚無候選能同時勝過現行 C0 基準（且非緊急大回撤），省下 AI Token 並維持原版策略。",
+  "review_file": "/Users/kerrywen/tw_quant_web/llm-wiki/paper_trading/ai_post_close_reviews/tw_2026-12-11.json"
+}

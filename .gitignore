@@ -6,6 +6,7 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 *.parquet
+.quant_cache/
 
 # Next.js / Node
 node_modules/
@@ -29,3 +30,4 @@ pnpm-debug.log*
 .idea/
 .vscode/
 *.pem
+TradingAgents/

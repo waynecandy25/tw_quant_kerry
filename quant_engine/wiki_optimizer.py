@@ -96,7 +96,8 @@ def run_and_ingest_baseline(
     if cached_only:
         import pandas as pd
 
-        cache_dir = Path("/tmp/tw_quant_cache")
+        from quant_engine.data_sources import _CACHE_DIR
+        cache_dir = _CACHE_DIR
         ohlcv_map = {}
         for p in sorted(cache_dir.glob(f"*_{years}y.parquet")):
             sym = p.stem.split("_")[0]

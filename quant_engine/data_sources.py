@@ -453,32 +453,49 @@ def fetch_batch_chip_histories(
     years: int = 7,
     cache_ttl_seconds: int = 86400 * 3,
     max_fetch_new: int = 250,
+    budget_seconds: float = 10.0,
 ) -> dict[str, pd.DataFrame]:
     """Load/cache FinMind institutional net flows (Foreign_Net, Trust_Net, Dealer_Net) per symbol."""
     chip_dir = _CACHE_DIR / "chips"
     chip_dir.mkdir(parents=True, exist_ok=True)
     start_str = (datetime.today() - timedelta(days=years * 365 + 150)).strftime("%Y-%m-%d")
     now_ts = time.time()
+    latest_tw_day = _latest_completed_tw_trade_date()
 
     results: dict[str, pd.DataFrame] = {}
+    stale_fallback: dict[str, pd.DataFrame] = {}
     to_fetch: list[str] = []
     for raw_s in symbols:
         sym = normalize_symbol(raw_s)
-        cfile = chip_dir / f"{sym}_{years}y.parquet"
-        if cfile.exists() and (now_ts - cfile.stat().st_mtime) < cache_ttl_seconds:
+        loaded = False
+        for cy in [years] + [y for y in (7, 5, 3, 2) if y > years]:
+            cfile = chip_dir / f"{sym}_{cy}y.parquet"
+            if not cfile.exists():
+                continue
             try:
                 cdf = pd.read_parquet(cfile)
-                if not cdf.empty:
-                    results[sym] = cdf
+                if cdf.empty:
                     continue
+                is_fresh = (now_ts - cfile.stat().st_mtime) < cache_ttl_seconds
+                up_to_date = pd.Timestamp(cdf.index[-1]).normalize() >= (latest_tw_day - pd.Timedelta(days=3))
+                if is_fresh or up_to_date:
+                    results[sym] = cdf
+                    loaded = True
+                    break
+                if sym not in stale_fallback:
+                    stale_fallback[sym] = cdf
             except Exception:
-                pass
-        to_fetch.append(sym)
+                continue
+        if not loaded:
+            to_fetch.append(sym)
 
-    if to_fetch:
-        client = FinMindClient(timeout=12.0)
+    if to_fetch and max_fetch_new > 0:
+        client = FinMindClient(timeout=5.0)
         fetched_count = 0
+        deadline = time.time() + max(1.0, float(budget_seconds))
         for sym in to_fetch[:max_fetch_new]:
+            if time.time() >= deadline:
+                break
             try:
                 cdf = client.fetch_institutional_net_buy(sym, start_date=start_str)
                 if not cdf.empty:
@@ -493,6 +510,9 @@ def fetch_batch_chip_histories(
                 if fetched_count == 0:
                     break
                 continue
+    for sym, cdf_stale in stale_fallback.items():
+        if sym not in results:
+            results[sym] = cdf_stale
     return results
 
 
@@ -642,7 +662,7 @@ def fetch_stock_history(
     return ohlcv
 
 
-_CACHE_DIR = Path("/tmp/tw_quant_cache")
+_CACHE_DIR = Path(__file__).resolve().parents[1] / ".quant_cache"
 _FALLBACK_LIQUID_UNIVERSE = [
     ("2330", "TWSE"), ("2454", "TWSE"), ("2317", "TWSE"), ("2382", "TWSE"), ("3231", "TWSE"),
     ("2308", "TWSE"), ("3711", "TWSE"), ("2303", "TWSE"), ("2881", "TWSE"), ("2882", "TWSE"),
@@ -660,25 +680,68 @@ _FALLBACK_LIQUID_UNIVERSE = [
 
 
 def fetch_liquid_tw_universe(top_n: int = 60, min_turnover_ntd: float = 100_000_000.0) -> list[dict[str, str]]:
-    """Select top-N liquid 4-digit Taiwan common stocks by daily turnover from TWSE/TPEx OpenAPI."""
+    """Select top-N liquid 4-digit Taiwan common stocks by daily turnover from TWSE/TPEx OpenAPI (with /tmp cache)."""
+    _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    uni_cache = _CACHE_DIR / "universe_220.json"
+    now_ts = time.time()
+    if uni_cache.exists() and (now_ts - uni_cache.stat().st_mtime) < 43200:
+        try:
+            cached = json.loads(uni_cache.read_text(encoding="utf-8"))
+            if isinstance(cached, list) and len(cached) >= min(top_n, 40):
+                return cached[:top_n]
+        except Exception:
+            pass
+
     try:
-        snap = fetch_market_snapshot(timeout=10.0)
+        snap = fetch_market_snapshot(timeout=8.0)
         if not snap.empty:
             # 4-digit ordinary stock codes starting 1-9 (excludes 00xx ETFs and warrants)
             mask = snap["symbol"].str.match(r"^[1-9]\d{3}$", na=False) & (snap["turnover"] >= min_turnover_ntd)
-            filtered = snap.loc[mask].sort_values("turnover", ascending=False).head(top_n)
+            filtered = snap.loc[mask].sort_values("turnover", ascending=False).head(max(top_n, 220))
             if not filtered.empty:
-                return [
+                rows = [
                     {"symbol": str(r["symbol"]), "name": str(r["name"]), "market": str(r["market"])}
                     for _, r in filtered.iterrows()
                 ]
+                if len(rows) >= 60:
+                    try:
+                        uni_cache.write_text(json.dumps(rows[:220], ensure_ascii=False), encoding="utf-8")
+                    except Exception:
+                        pass
+                return rows[:top_n]
     except Exception:
         pass
+
+    if uni_cache.exists():
+        try:
+            cached = json.loads(uni_cache.read_text(encoding="utf-8"))
+            if isinstance(cached, list) and cached:
+                return cached[:top_n]
+        except Exception:
+            pass
 
     return [
         {"symbol": sym, "name": sym, "market": mkt}
         for sym, mkt in _FALLBACK_LIQUID_UNIVERSE[:top_n]
     ]
+
+
+def _latest_completed_tw_trade_date() -> pd.Timestamp:
+    """Return latest completed Taiwan trading date (Asia/Taipei, post-13:35 close)."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        now_tw = datetime.now(ZoneInfo("Asia/Taipei"))
+    except Exception:
+        now_tw = datetime.now()
+    d = now_tw.date()
+    if now_tw.weekday() == 5:  # Sat -> Fri
+        d = d - timedelta(days=1)
+    elif now_tw.weekday() == 6:  # Sun -> Fri
+        d = d - timedelta(days=2)
+    elif (now_tw.hour, now_tw.minute) < (13, 35):
+        d = d - timedelta(days=3 if now_tw.weekday() == 0 else 1)
+    return pd.Timestamp(d)
 
 
 def fetch_universe_histories(
@@ -687,28 +750,48 @@ def fetch_universe_histories(
     cache_ttl_seconds: int = 14400,
     include_chips: bool = False,
 ) -> dict[str, pd.DataFrame]:
-    """Batch-load adjusted OHLCV for a large universe with /tmp parquet caching + yfinance batching."""
+    """Batch-load adjusted OHLCV for a large universe with smart /tmp parquet caching + stale fallback."""
     _CACHE_DIR.mkdir(parents=True, exist_ok=True)
     end_dt = datetime.today()
-    start_str = (end_dt - timedelta(days=years * 365 + 150)).strftime("%Y-%m-%d")
+    start_ts = pd.Timestamp(end_dt - timedelta(days=years * 365 + 150))
+    start_str = start_ts.strftime("%Y-%m-%d")
     end_str = end_dt.strftime("%Y-%m-%d")
     now_ts = time.time()
+    latest_tw_day = _latest_completed_tw_trade_date()
 
     results: dict[str, pd.DataFrame] = {}
+    stale_fallback: dict[str, pd.DataFrame] = {}
     to_fetch: list[tuple[str, str]] = []
 
     for item in universe:
         sym = normalize_symbol(item["symbol"])
         mkt = item.get("market", "TWSE")
-        cache_file = _CACHE_DIR / f"{sym}_{years}y.parquet"
-        if cache_file.exists() and (now_ts - cache_file.stat().st_mtime) < cache_ttl_seconds:
+        loaded = False
+        # Prefer exact horizon cache, else slice longer cached parquet (e.g. 7y -> 3y/2y)
+        candidate_years = [years] + [y for y in (7, 5, 3, 2) if y > years]
+        for cy in candidate_years:
+            cf = _CACHE_DIR / f"{sym}_{cy}y.parquet"
+            if not cf.exists():
+                continue
             try:
-                df = pd.read_parquet(cache_file)
-                if not df.empty:
-                    results[sym] = df
+                df = pd.read_parquet(cf)
+                if df.empty:
                     continue
+                df_slice = df.loc[df.index >= start_ts].copy() if cy > years else df
+                if len(df_slice) < 60:
+                    continue
+                is_fresh = (now_ts - cf.stat().st_mtime) < cache_ttl_seconds
+                up_to_date = pd.Timestamp(df_slice.index[-1]).normalize() >= latest_tw_day
+                if is_fresh or up_to_date:
+                    results[sym] = df_slice
+                    loaded = True
+                    break
+                if sym not in stale_fallback:
+                    stale_fallback[sym] = df_slice
             except Exception:
-                pass
+                continue
+        if loaded:
+            continue
         suffix = ".TWO" if mkt.upper() in ("TPEX", "OTC", "TWO") else ".TW"
         to_fetch.append((sym, f"{sym}{suffix}"))
 
@@ -758,8 +841,19 @@ def fetch_universe_histories(
                 except Exception:
                     continue
 
+    # Fall back to stale cached parquet if Yahoo download failed/rate-limited/offline
+    for sym, df_stale in stale_fallback.items():
+        if sym not in results:
+            results[sym] = df_stale
+
     if include_chips and results:
-        chip_map = fetch_batch_chip_histories(list(results.keys()), years=years)
+        chip_map = fetch_batch_chip_histories(
+            list(results.keys()),
+            years=years,
+            cache_ttl_seconds=86400 * 5,
+            max_fetch_new=15,
+            budget_seconds=6.0,
+        )
         snap = fetch_daily_institutional_snapshot()
         for sym, df in list(results.items()):
             out_df = df.copy()

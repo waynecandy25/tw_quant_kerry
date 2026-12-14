@@ -353,28 +353,65 @@ def fetch_us_stock_history(symbol: str, years: int = 2, cache_ttl_seconds: int =
     return pd.DataFrame()
 
 
+def _latest_completed_us_trade_date() -> pd.Timestamp:
+    """Return the most recent completed US market trading date (handles weekends cleanly)."""
+    now = datetime.now()
+    # Subtract 1 day if before ~06:00 local (Taipei) / US close, then walk back off Sat/Sun
+    d = now.date()
+    if d.weekday() == 5:  # Saturday -> Friday
+        d = d - timedelta(days=1)
+    elif d.weekday() == 6:  # Sunday -> Friday
+        d = d - timedelta(days=2)
+    elif now.hour < 6:
+        d = d - timedelta(days=1)
+        if d.weekday() == 6:
+            d = d - timedelta(days=2)
+        elif d.weekday() == 5:
+            d = d - timedelta(days=1)
+    return pd.Timestamp(d)
+
+
+def _read_best_cached_us_parquet(sym: str, years: int, *, max_age_seconds: Optional[float] = None) -> Optional[pd.DataFrame]:
+    """Read exact `{sym}_{years}y.parquet` or slice a longer cached parquet (e.g. `7y`) cleanly."""
+    now_ts = time.time()
+    latest_td = _latest_completed_us_trade_date()
+    candidate_years = [years] + [y for y in (7, 5, 3, 2, 1) if y > years]
+    if max_age_seconds is None:
+        candidate_years += [y for y in (5, 3, 2, 1) if y not in candidate_years]
+    target_bars = int(years * 252 + 45)
+    for cy in candidate_years:
+        p = _US_CACHE_DIR / f"{sym}_{cy}y.parquet"
+        if not p.exists():
+            continue
+        age_ok = max_age_seconds is None or (now_ts - p.stat().st_mtime) < max_age_seconds
+        try:
+            df = pd.read_parquet(p)
+            if df.empty:
+                continue
+            last_bar = pd.Timestamp(df.index.max()).normalize()
+            if age_ok or last_bar >= latest_td:
+                return df.tail(target_bars).copy() if cy > years else df
+        except Exception:
+            continue
+    return None
+
+
 def fetch_us_universe_histories(
     universe: list[dict[str, str]] | list[str],
     years: int = 2,
-    cache_ttl_seconds: int = 3600,
+    cache_ttl_seconds: int = 21600,
 ) -> dict[str, pd.DataFrame]:
-    """Batch-fetch US universe OHLCV histories cleanly using cached parquets + one yf.download chunk."""
+    """Batch-fetch US universe OHLCV histories cleanly using cached parquets + chunked yf.download."""
     _US_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     syms = [normalize_us_symbol(u["symbol"] if isinstance(u, dict) else u) for u in universe]
     results: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
-    now_ts = time.time()
 
     for sym in syms:
-        p = _US_CACHE_DIR / f"{sym}_{years}y.parquet"
-        if p.exists() and (now_ts - p.stat().st_mtime) < cache_ttl_seconds:
-            try:
-                df = pd.read_parquet(p)
-                if not df.empty:
-                    results[sym] = df
-                    continue
-            except Exception:
-                pass
+        cached = _read_best_cached_us_parquet(sym, years, max_age_seconds=cache_ttl_seconds)
+        if cached is not None:
+            results[sym] = cached
+            continue
         missing.append(sym)
 
     if missing:
@@ -404,17 +441,12 @@ def fetch_us_universe_histories(
             except Exception:
                 pass
 
-    # Fallback to stale cache if offline
+    # Fallback to any stale/longer cache on disk if Yahoo throttled or offline
     for sym in syms:
         if sym not in results:
-            p = _US_CACHE_DIR / f"{sym}_{years}y.parquet"
-            if p.exists():
-                try:
-                    df = pd.read_parquet(p)
-                    if not df.empty:
-                        results[sym] = df
-                except Exception:
-                    pass
+            stale = _read_best_cached_us_parquet(sym, years, max_age_seconds=None)
+            if stale is not None:
+                results[sym] = stale
     return results
 
 

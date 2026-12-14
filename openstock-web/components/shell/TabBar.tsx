@@ -11,6 +11,7 @@ import { MarketScopeToggle, useMarketScope } from "@/components/quant/MarketScop
 import { isSymbolInMarket } from "@/lib/tw-quant";
 
 const PINNED = ['/quant', '/paper-trade', '/replay-2026', '/dashboard', '/watchlist'];
+const HIDDEN_PATHS = new Set(['/daytrade']);
 const STORAGE_KEY = 'openstock-tabs';
 const MAX_TABS = 12;
 
@@ -56,7 +57,12 @@ const TabBar = ({ onMenu }: { onMenu: () => void }) => {
         try {
             const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
             if (Array.isArray(saved)) {
-                setTabs((current) => saved.filter((p): p is string => typeof p === 'string').reduce(withTab, current));
+                setTabs((current) =>
+                    saved
+                        .filter((p): p is string => typeof p === 'string' && !HIDDEN_PATHS.has(p))
+                        .reduce(withTab, current)
+                        .filter((p) => !HIDDEN_PATHS.has(p)),
+                );
             }
         } catch { /* storage unavailable */ }
     }, []);

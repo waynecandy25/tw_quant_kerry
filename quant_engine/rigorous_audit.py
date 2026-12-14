@@ -650,7 +650,8 @@ def run_us_sealed_oos_once(
 def load_7y_universe(top_n: int = 40, cached_only: bool = False) -> dict[str, pd.DataFrame]:
     """Load 7-year histories (2019-2026) covering 2020 crash, 2022 bear market, and 2024-2026 OOS."""
     if cached_only:
-        cache_dir = Path("/tmp/tw_quant_cache")
+        from quant_engine.data_sources import _CACHE_DIR
+        cache_dir = _CACHE_DIR
         out = {}
         for p in sorted(cache_dir.glob("*_7y.parquet")):
             sym = p.stem.split("_")[0]
