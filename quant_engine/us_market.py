@@ -350,6 +350,21 @@ def fetch_us_stock_history(symbol: str, years: int = 2, cache_ttl_seconds: int =
             return pd.read_parquet(cache_path)
         except Exception:
             pass
+    # Fallback to any cached larger-horizon US or macro parquet (e.g., TQQQ/QLD/QQQ/SPY cache)
+    fallback_candidates = [
+        _CACHE_DIR / "macro" / f"{sym}.parquet",
+        *sorted(_US_CACHE_DIR.glob(f"{sym}_*y.parquet"), reverse=True),
+    ]
+    for fb in fallback_candidates:
+        if fb.exists():
+            try:
+                fb_df = pd.read_parquet(fb)
+                if not fb_df.empty:
+                    fb_df.index = pd.to_datetime(fb_df.index).tz_localize(None)
+                    sliced = fb_df[fb_df.index >= pd.Timestamp(start_dt.date())]
+                    return sliced if len(sliced) >= 30 else fb_df
+            except Exception:
+                continue
     return pd.DataFrame()
 
 

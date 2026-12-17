@@ -1,0 +1,46 @@
+{
+  "review_key": "us_2026-12-14",
+  "market": "us",
+  "close_date": "2026-12-14",
+  "timestamp": "2026-12-15 05:56:41",
+  "status": "SKIPPED_NO_EDGE_ZERO_TOKEN",
+  "pid": null,
+  "trigger_reasons": [
+    "漏抓 1 檔漲幅 ≥5% 標的 (DDOG(+6.4%))"
+  ],
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "missed_gainers": [
+    {
+      "symbol": "DDOG",
+      "name": "Datadog",
+      "sector": "軟體與雲端服務",
+      "gain_pct": 6.44,
+      "prev_close": 165.35,
+      "close": 176.0,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 31.3% < 40% 安全鎖",
+        "族群熱度PR55<65",
+        "空頭防禦未過(Ret60 PR10/量1.65x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.14<0.20",
+        "前日K棒未止穩"
+      ]
+    }
+  ],
+  "prescreen": {
+    "beats_baseline": false,
+    "tested": 5,
+    "baseline": {
+      "is_cagr": 40.57,
+      "is_sharpe": 1.38,
+      "ytd_ret": 77.37,
+      "ytd_sharpe": 1.97
+    },
+    "best_candidate": null
+  },
+  "verdict": "PYTHON_SCREENED_KEPT_ORIGINAL",
+  "summary": "已執行 0-Token Python 本地預篩（測試 5 組候選參數），尚無候選能同時勝過現行 C0 基準（且非緊急大回撤），省下 AI Token 並維持原版策略。",
+  "review_file": "/Users/kerrywen/tw_quant_web/llm-wiki/paper_trading/ai_post_close_reviews/us_2026-12-14.json"
+}

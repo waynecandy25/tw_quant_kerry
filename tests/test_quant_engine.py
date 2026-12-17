@@ -1536,6 +1536,30 @@ class TestAsgiApi(unittest.TestCase):
         self.assertEqual(qqq_rule["hard_stop_price"], 0.0)
         self.assertIn("宏觀閒置停泊 TQQQ", qqq_rule["rule_summary"])
 
+    def test_stock_search_fuzzy_cross_market_and_name_resolution(self) -> None:
+        from quant_engine.api import _resolve_symbol_and_market, _search_catalog_items
+
+        # 1. Typo fuzzy matching (e.g. TALA -> TSLA, NVAD -> NVDA)
+        tala_hits = _search_catalog_items("tala", "us", limit=5)
+        self.assertTrue(any(h["symbol"] == "TSLA" and h.get("fuzzy") for h in tala_hits))
+        nvad_hits = _search_catalog_items("nvad", "us", limit=5)
+        self.assertTrue(any(h["symbol"] == "NVDA" and h.get("fuzzy") for h in nvad_hits))
+
+        # 2. Cross-market symbol auto-detection & Chinese/English company name resolution
+        self.assertEqual(_resolve_symbol_and_market("2330", "us"), ("2330", "tw"))
+        self.assertEqual(_resolve_symbol_and_market("00631L", "us"), ("00631L", "tw"))
+        self.assertEqual(_resolve_symbol_and_market("TSLA", "tw"), ("TSLA", "us"))
+        self.assertEqual(_resolve_symbol_and_market("TSLA Tesla 特斯拉", "us"), ("TSLA", "us"))
+        self.assertEqual(_resolve_symbol_and_market("tesla", "us"), ("TSLA", "us"))
+        self.assertEqual(_resolve_symbol_and_market("輝達", "us"), ("NVDA", "us"))
+        self.assertEqual(_resolve_symbol_and_market("台積電", "tw"), ("2330", "tw"))
+
+        # 3. 404 response for unknown ticker returns helpful suggestions
+        with patch("quant_engine.api.fetch_us_stock_history", return_value=pd.DataFrame()):
+            st, body = self._call_asgi("/api/stock/TALA/analysis", "market=us&years=3&horizon=auto&live=false")
+        self.assertEqual(st, 404)
+        self.assertTrue(any(s["symbol"] == "TSLA" for s in body.get("suggestions", [])))
+
 
 if __name__ == "__main__":
     unittest.main()

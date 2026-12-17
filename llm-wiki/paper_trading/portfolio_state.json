@@ -15,10 +15,10 @@
   "tax_rate": 0.003,
   "slippage_bps": 10.0,
   "started_at": "2026-12-12 09:46:32",
-  "last_updated": "2026-12-14 22:17:33",
+  "last_updated": "2026-12-17 15:15:44",
   "auto_schedule_enabled": true,
   "auto_ai_review_enabled": true,
-  "last_auto_market_date": "2026-12-14",
+  "last_auto_market_date": "2026-12-17",
   "last_auto_run_at": null,
   "last_ai_triggered_key": "tw_2026-12-11",
   "last_ai_call_date": null,
@@ -556,10 +556,10 @@
     "enabled": true,
     "market_tz": "Asia/Taipei",
     "trigger_local": "13:45 TST",
-    "next_run_taipei": "2026-12-15 13:45",
+    "next_run_taipei": "2026-12-18 13:45",
     "is_market_open_now": false,
     "should_run_post_close": false,
-    "last_auto_market_date": "2026-12-14",
+    "last_auto_market_date": "2026-12-17",
     "last_auto_run_at": null
   }
 }

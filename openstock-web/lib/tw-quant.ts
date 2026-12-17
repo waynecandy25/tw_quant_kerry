@@ -36,6 +36,9 @@ export const US_STOCK_CATALOG: { symbol: string; name: string; exchange: string 
   { symbol: 'VST', name: 'Vistra 維斯特拉', exchange: 'NYSE' },
   { symbol: 'SPY', name: 'SPDR S&P 500 ETF', exchange: 'NYSE' },
   { symbol: 'QQQ', name: 'Invesco QQQ ETF', exchange: 'NASDAQ' },
+  { symbol: 'TQQQ', name: 'ProShares UltraPro QQQ 3x', exchange: 'NASDAQ' },
+  { symbol: 'QLD', name: 'ProShares Ultra QQQ 2x', exchange: 'NYSE' },
+  { symbol: 'SOXL', name: 'Direxion 半導體 3x ETF', exchange: 'NYSE' },
 ];
 
 export const DEFAULT_US_WATCHLIST = US_STOCK_CATALOG.slice(0, 8).map((s) => ({
@@ -86,7 +89,7 @@ export const DEFAULT_TW_UNIVERSE = [
 export type TwHorizonType = 'auto' | 'short' | 'medium' | 'long';
 
 export function isTaiwanSymbol(symbol: string): boolean {
-  return /^\d{4,6}(\.(TW|TWO))?$/i.test(symbol.trim());
+  return /^\d{4,6}[A-Z]?(\.(TW|TWO))?$/i.test(symbol.trim());
 }
 
 export function normalizeTwCode(symbol: string): string {
@@ -282,6 +285,7 @@ export interface TwQuantSummary {
 export interface TwStockAnalysis {
   symbol: string;
   name?: string;
+  market?: MarketScope;
   horizon: 'short' | 'medium' | 'long';
   horizon_label: string;
   best_horizon: 'short' | 'medium' | 'long';
@@ -455,6 +459,18 @@ export interface StockSearchItem {
   name: string;
   sector: string;
   market: string;
+  scope?: MarketScope;
+  fuzzy?: boolean;
+}
+
+export class StockAnalysisError extends Error {
+  suggestions: StockSearchItem[];
+
+  constructor(message: string, suggestions: StockSearchItem[] = []) {
+    super(message);
+    this.name = 'StockAnalysisError';
+    this.suggestions = suggestions;
+  }
 }
 
 export async function searchQuantStocks(query: string, market: MarketScope = 'us', limit = 10): Promise<StockSearchItem[]> {
@@ -508,14 +524,22 @@ export async function fetchTwStockAnalysis(
   horizon: TwHorizonType = 'auto',
   market?: MarketScope,
 ): Promise<TwStockAnalysis> {
-  const mkt = market ?? (isTaiwanSymbol(symbol) ? 'tw' : 'us');
+  const trimmed = symbol.trim();
+  const inferredMkt: MarketScope = isTaiwanSymbol(trimmed)
+    ? 'tw'
+    : /^[A-Za-z][A-Za-z0-9.-]{0,6}$/.test(trimmed)
+      ? 'us'
+      : (market ?? 'us');
   const res = await fetch(
-    `${QUANT_API_BASE}/api/stock/${encodeURIComponent(symbol)}/analysis?market=${mkt}&years=${years}&horizon=${horizon}&live=true`,
+    `${QUANT_API_BASE}/api/stock/${encodeURIComponent(trimmed)}/analysis?market=${inferredMkt}&years=${years}&horizon=${horizon}&live=true`,
     { cache: 'no-store' },
   );
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Analysis API failed (${res.status})`);
+    throw new StockAnalysisError(
+      err.error || `Analysis API failed (${res.status})`,
+      Array.isArray(err.suggestions) ? err.suggestions : [],
+    );
   }
   return res.json();
 }

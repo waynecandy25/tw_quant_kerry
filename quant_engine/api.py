@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+import difflib
 import json
+import re
 import time
 from typing import Any
 
@@ -82,15 +84,222 @@ DEFAULT_US_UNIVERSE = [
 ]
 
 
+_TW_CODE_RE = re.compile(r"^\d{4,6}[A-Z]?(\.(TW|TWO))?$", re.IGNORECASE)
+_US_TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.-]{0,6}$")
+
+_EXTRA_US_ETFS: list[dict[str, str]] = [
+    {"symbol": "TQQQ", "name": "ProShares UltraPro QQQ 3x", "sector": "槓桿指數 ETF", "market": "US"},
+    {"symbol": "QLD", "name": "ProShares Ultra QQQ 2x", "sector": "槓桿指數 ETF", "market": "US"},
+    {"symbol": "QQQ", "name": "Invesco QQQ 納斯達克100", "sector": "指數 ETF", "market": "US"},
+    {"symbol": "SPY", "name": "SPDR S&P 500 ETF", "sector": "指數 ETF", "market": "US"},
+    {"symbol": "VOO", "name": "Vanguard S&P 500 ETF", "sector": "指數 ETF", "market": "US"},
+    {"symbol": "SOXL", "name": "Direxion 半導體 3x ETF", "sector": "槓桿指數 ETF", "market": "US"},
+    {"symbol": "SMH", "name": "VanEck 半導體 ETF", "sector": "半導體 ETF", "market": "US"},
+    {"symbol": "IWM", "name": "iShares Russell 2000 ETF", "sector": "指數 ETF", "market": "US"},
+]
+
+_EXTRA_TW_ETFS: list[dict[str, str]] = [
+    {"symbol": "0050", "name": "元大台灣50", "sector": "指數 ETF", "market": "TWSE"},
+    {"symbol": "00631L", "name": "元大台灣50正2", "sector": "槓桿指數 ETF", "market": "TWSE"},
+    {"symbol": "006208", "name": "富邦台50", "sector": "指數 ETF", "market": "TWSE"},
+    {"symbol": "0056", "name": "元大高股息", "sector": "高股息 ETF", "market": "TWSE"},
+    {"symbol": "00878", "name": "國泰永續高股息", "sector": "高股息 ETF", "market": "TWSE"},
+    {"symbol": "00919", "name": "群益台灣精選高息", "sector": "高股息 ETF", "market": "TWSE"},
+]
+
+
 def _resolve_market(raw_market: str | None, symbol: str | None = None) -> str:
     if raw_market and str(raw_market).lower() in ("tw", "us"):
         return str(raw_market).lower()
     if symbol:
         clean = symbol.strip().upper()
-        if clean.isdigit() or clean.endswith((".TW", ".TWO")):
+        if _TW_CODE_RE.match(clean):
             return "tw"
         return "us"
     return "tw"
+
+
+def _build_search_catalog(mkt: str) -> list[dict[str, str]]:
+    items: list[dict[str, str]] = []
+    seen: set[str] = set()
+    if mkt == "us":
+        sec_map = fetch_us_sector_map()
+        for item in fetch_us_universe(top_n=250):
+            sym = item["symbol"]
+            if sym in seen:
+                continue
+            seen.add(sym)
+            sec = sec_map.get(sym, {})
+            name = item.get("name") or sec.get("company") or sym
+            items.append({"symbol": sym, "name": name, "sector": sec.get("name", ""), "market": "US"})
+        for sym, sec in sec_map.items():
+            if sym in seen:
+                continue
+            seen.add(sym)
+            items.append({"symbol": sym, "name": sec.get("company", sym), "sector": sec.get("name", ""), "market": "US"})
+        for etf in _EXTRA_US_ETFS:
+            if etf["symbol"] not in seen:
+                seen.add(etf["symbol"])
+                items.append(dict(etf))
+    else:
+        sec_map = fetch_tw_sector_map()
+        for item in fetch_liquid_tw_universe(top_n=300):
+            sym = item["symbol"]
+            if sym in seen:
+                continue
+            seen.add(sym)
+            sec = sec_map.get(sym, {})
+            items.append(
+                {
+                    "symbol": sym,
+                    "name": item.get("name") or sym,
+                    "sector": sec.get("name", ""),
+                    "market": item.get("market", "TWSE"),
+                }
+            )
+        for sym, sec in sec_map.items():
+            if sym in seen:
+                continue
+            seen.add(sym)
+            items.append({"symbol": sym, "name": sec.get("company", sym), "sector": sec.get("name", ""), "market": "TW"})
+        for etf in _EXTRA_TW_ETFS:
+            if etf["symbol"] not in seen:
+                seen.add(etf["symbol"])
+                items.append(dict(etf))
+    return items
+
+
+def _search_catalog_items(
+    raw_query: str,
+    preferred_mkt: str,
+    limit: int = 12,
+    *,
+    allow_fuzzy: bool = True,
+    allow_cross_market: bool = True,
+) -> list[dict[str, Any]]:
+    """Search symbols/names with exact/substring priority + fuzzy typo & cross-market fallback."""
+    q_full = raw_query.strip().lower()
+    if not q_full:
+        return _build_search_catalog(preferred_mkt)[:limit]
+
+    # Handle pasted/selected "SYMBOL NAME" labels (e.g. "TSLA Tesla 特斯拉")
+    first_tok = q_full.split()[0]
+
+    def _score_market(mkt: str, cross_penalty: int) -> list[tuple[int, float, int, dict[str, Any]]]:
+        out: list[tuple[int, float, int, dict[str, Any]]] = []
+        for it in _build_search_catalog(mkt):
+            sym_l = it["symbol"].lower()
+            name_l = it["name"].lower()
+            sec_l = it["sector"].lower()
+            rank: int | None = None
+            sim = 1.0
+            fuzzy = False
+
+            if sym_l == q_full or sym_l == first_tok:
+                rank = 0
+            elif name_l == q_full:
+                rank = 1
+            elif sym_l.startswith(q_full):
+                rank = 2
+            elif name_l.startswith(q_full):
+                rank = 3
+            elif q_full in sym_l:
+                rank = 4
+            elif q_full in name_l:
+                rank = 5
+            elif q_full in sec_l:
+                rank = 6
+            elif allow_fuzzy and len(q_full) >= 2:
+                sym_ratio = difflib.SequenceMatcher(None, q_full, sym_l).ratio()
+                # Check individual words in company name too (e.g. "tesla" vs "tesla 特斯拉")
+                name_tokens = [tok for tok in re.split(r"[\s/\-()]+", name_l) if len(tok) >= 2]
+                name_ratio = max(
+                    (difflib.SequenceMatcher(None, q_full, tok).ratio() for tok in name_tokens),
+                    default=0.0,
+                )
+                best_ratio = max(sym_ratio, name_ratio)
+                # Allow 1-character typo on 3-5 char tickers (e.g. TALA -> TSLA has ratio 0.75)
+                if best_ratio >= 0.72:
+                    rank = 7
+                    sim = best_ratio
+                    fuzzy = True
+
+            if rank is not None:
+                entry: dict[str, Any] = dict(it)
+                entry["scope"] = mkt
+                if fuzzy:
+                    entry["fuzzy"] = True
+                out.append((rank + cross_penalty, -sim, len(it["symbol"]), entry))
+        return out
+
+    scored = _score_market(preferred_mkt, cross_penalty=0)
+    has_direct = any(r[0] < 7 for r in scored)
+    if allow_cross_market and (not has_direct or len(scored) < limit):
+        other_mkt = "tw" if preferred_mkt == "us" else "us"
+        # Direct matches in the other market beat fuzzy matches in the preferred market
+        other_scored = _score_market(other_mkt, cross_penalty=1 if not has_direct else 8)
+        scored.extend(other_scored)
+
+    scored.sort(key=lambda x: (x[0], x[1], x[2], x[3]["symbol"]))
+    dedup: list[dict[str, Any]] = []
+    seen_key: set[tuple[str, str]] = set()
+    for _, _, _, item in scored:
+        key = (item["scope"], item["symbol"])
+        if key in seen_key:
+            continue
+        seen_key.add(key)
+        dedup.append(item)
+        if len(dedup) >= limit:
+            break
+    return dedup
+
+
+def _resolve_symbol_and_market(raw_sym: str, raw_market: str | None) -> tuple[str, str]:
+    """Resolve user-entered ticker or Chinese/English company name to canonical (symbol, market)."""
+    preferred_mkt = _resolve_market(raw_market, symbol=raw_sym)
+    cleaned = raw_sym.strip()
+    if not cleaned:
+        return "", preferred_mkt
+
+    # If user pasted/submitted "TSLA Tesla 特斯拉" or "2330 台積電", check first token
+    parts = cleaned.split()
+    head = parts[0].upper() if parts else cleaned.upper()
+    if len(parts) > 1 and (_TW_CODE_RE.match(head) or _US_TICKER_RE.match(head)):
+        cleaned = head
+
+    upper = cleaned.upper()
+    # Unambiguous Taiwan numeric/ETF code (e.g. 2330, 0050, 00631L, 2330.TW)
+    if _TW_CODE_RE.match(upper):
+        return normalize_symbol(upper), "tw"
+
+    # Unambiguous ASCII ticker (e.g. TSLA, NVDA, TQQQ, BRK-B)
+    if _US_TICKER_RE.match(upper) and not upper.endswith((".TW", ".TWO")):
+        # Check if exact English company name matches a known ticker (e.g. "TESLA" -> "TSLA", "APPLE" -> "AAPL")
+        direct = _search_catalog_items(cleaned, preferred_mkt, limit=3, allow_fuzzy=False, allow_cross_market=True)
+        exact_sym = next((it for it in direct if it["symbol"].upper() == upper), None)
+        if exact_sym is not None:
+            return exact_sym["symbol"], str(exact_sym["scope"])
+        exact_name = next(
+            (
+                it
+                for it in direct
+                if any(tok.upper() == upper for tok in re.split(r"[\s/\-()]+", it["name"]))
+            ),
+            None,
+        )
+        if exact_name is not None:
+            return exact_name["symbol"], str(exact_name["scope"])
+        return normalize_us_symbol(upper), "us"
+
+    # Non-ASCII or multi-word company name (e.g. "台積電", "輝達", "特斯拉", "Eli Lilly")
+    direct = _search_catalog_items(cleaned, preferred_mkt, limit=3, allow_fuzzy=False, allow_cross_market=True)
+    if direct:
+        top = direct[0]
+        top_mkt = str(top["scope"])
+        top_sym = normalize_us_symbol(top["symbol"]) if top_mkt == "us" else normalize_symbol(top["symbol"])
+        return top_sym, top_mkt
+
+    return (normalize_us_symbol(upper) if preferred_mkt == "us" else normalize_symbol(upper)), preferred_mkt
 
 
 def _clean_float(val: Any) -> float | None:
@@ -134,9 +343,8 @@ async def get_market_snapshot_endpoint(request: Request) -> JSONResponse:
 
 async def get_stock_analysis(request: Request) -> JSONResponse:
     raw_sym = request.path_params["symbol"]
-    mkt = _resolve_market(request.query_params.get("market"), symbol=raw_sym)
+    symbol, mkt = _resolve_symbol_and_market(raw_sym, request.query_params.get("market"))
     is_us = mkt == "us"
-    symbol = normalize_us_symbol(raw_sym) if is_us else normalize_symbol(raw_sym)
     years = int(request.query_params.get("years", "3"))
     horizon_param = request.query_params.get("horizon", "auto").lower()
     include_live = request.query_params.get("live", "true").lower() == "true"
@@ -144,7 +352,18 @@ async def get_stock_analysis(request: Request) -> JSONResponse:
     try:
         hist = fetch_us_stock_history(symbol, years=years) if is_us else fetch_stock_history(symbol, years=years, include_chips=True)
         if hist.empty:
-            return JSONResponse({"error": f"No historical data found for {symbol}"}, status_code=404)
+            suggestions = _search_catalog_items(raw_sym, mkt, limit=5, allow_fuzzy=True, allow_cross_market=True)
+            hint = ""
+            if suggestions:
+                hint = "；您是不是要找：" + "、".join(f"{s['symbol']} {s['name']}" for s in suggestions[:3])
+            return JSONResponse(
+                {
+                    "error": f"找不到「{symbol or raw_sym}」的歷史報價（可能拼字有誤、代號不存在或已下市）{hint}",
+                    "symbol": symbol or raw_sym,
+                    "suggestions": suggestions,
+                },
+                status_code=404,
+            )
 
         live_quote = None
         if include_live:
@@ -276,8 +495,7 @@ async def get_stock_analysis(request: Request) -> JSONResponse:
             stock_name = str(live_quote["name"]).strip()
         if not stock_name:
             try:
-                uni_items = fetch_us_universe(top_n=250) if is_us else fetch_liquid_tw_universe(top_n=220)
-                for u in uni_items:
+                for u in _build_search_catalog(mkt):
                     if u.get("symbol") == symbol and u.get("name"):
                         stock_name = str(u["name"]).strip()
                         break
@@ -290,6 +508,7 @@ async def get_stock_analysis(request: Request) -> JSONResponse:
             {
                 "symbol": symbol,
                 "name": stock_name,
+                "market": mkt,
                 "horizon": chosen_h,
                 "horizon_label": HORIZON_SPECS[chosen_h].label,
                 "best_horizon": best_h,
@@ -735,76 +954,12 @@ async def get_daytrade_analyze(request: Request) -> JSONResponse:
 
 
 async def get_stocks_search(request: Request) -> JSONResponse:
-    """Fast ticker / Chinese & English company name autocomplete across full US or TW universe."""
+    """Fast ticker / Chinese & English company name autocomplete with typo & cross-market fallback."""
     mkt = _resolve_market(request.query_params.get("market"))
-    is_us = mkt == "us"
-    q = (request.query_params.get("q") or "").strip().lower()
+    q = (request.query_params.get("q") or "").strip()
     limit = max(1, min(int(request.query_params.get("limit", "12")), 30))
-
-    items: list[dict[str, str]] = []
-    seen: set[str] = set()
-    if is_us:
-        sec_map = fetch_us_sector_map()
-        for item in fetch_us_universe(top_n=250):
-            sym = item["symbol"]
-            if sym in seen:
-                continue
-            seen.add(sym)
-            sec = sec_map.get(sym, {})
-            name = item.get("name") or sec.get("company") or sym
-            items.append({"symbol": sym, "name": name, "sector": sec.get("name", ""), "market": "US"})
-        for sym, sec in sec_map.items():
-            if sym in seen:
-                continue
-            seen.add(sym)
-            items.append({"symbol": sym, "name": sec.get("company", sym), "sector": sec.get("name", ""), "market": "US"})
-    else:
-        sec_map = fetch_tw_sector_map()
-        for item in fetch_liquid_tw_universe(top_n=300):
-            sym = item["symbol"]
-            if sym in seen:
-                continue
-            seen.add(sym)
-            sec = sec_map.get(sym, {})
-            items.append(
-                {
-                    "symbol": sym,
-                    "name": item.get("name") or sym,
-                    "sector": sec.get("name", ""),
-                    "market": item.get("market", "TWSE"),
-                }
-            )
-        for sym, sec in sec_map.items():
-            if sym in seen:
-                continue
-            seen.add(sym)
-            items.append({"symbol": sym, "name": sec.get("company", sym), "sector": sec.get("name", ""), "market": "TW"})
-
-    if not q:
-        return JSONResponse({"market": mkt, "items": items[:limit]})
-
-    scored: list[tuple[int, dict[str, str]]] = []
-    for it in items:
-        sym_l = it["symbol"].lower()
-        name_l = it["name"].lower()
-        sec_l = it["sector"].lower()
-        if sym_l == q:
-            rank = 0
-        elif sym_l.startswith(q):
-            rank = 1
-        elif name_l.startswith(q):
-            rank = 2
-        elif q in sym_l:
-            rank = 3
-        elif q in name_l:
-            rank = 4
-        elif q in sec_l:
-            rank = 5
-        else:
-            continue
-        scored.append((rank, it))
-    scored.sort(key=lambda x: (x[0], len(x[1]["symbol"]), x[1]["symbol"]))
-    return JSONResponse({"market": mkt, "items": [x[1] for x in scored[:limit]]})
+    items = _search_catalog_items(q, mkt, limit=limit, allow_fuzzy=True, allow_cross_market=True)
+    return JSONResponse({"market": mkt, "items": items})
 
 
 routes = [

@@ -1,0 +1,203 @@
+{
+  "review_key": "us_2026-12-16",
+  "market": "us",
+  "close_date": "2026-12-16",
+  "timestamp": "2026-12-17 06:04:09",
+  "status": "SKIPPED_NO_EDGE_ZERO_TOKEN",
+  "pid": null,
+  "trigger_reasons": [
+    "漏抓 10 檔漲幅 ≥5% 標的 (STX(+11.1%), WDC(+11.1%), AMD(+9.3%))"
+  ],
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "missed_gainers": [
+    {
+      "symbol": "STX",
+      "name": "Seagate 希捷",
+      "sector": "科技硬體與網通",
+      "gain_pct": 11.14,
+      "prev_close": 510.69,
+      "close": 567.56,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR27<65",
+        "空頭防禦未過(Ret60 PR7/量0.70x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.02<0.20",
+        "非超賣回檔(Z5=-0.51, RSI3=39.4)",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "WDC",
+      "name": "Western Digital",
+      "sector": "科技硬體與網通",
+      "gain_pct": 11.06,
+      "prev_close": 313.16,
+      "close": 347.8,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR27<65",
+        "空頭防禦未過(Ret60 PR12/量0.64x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.11<0.20",
+        "非超賣回檔(Z5=0.52, RSI3=59.2)",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "AMD",
+      "name": "AMD 超微",
+      "sector": "半導體與設備",
+      "gain_pct": 9.3,
+      "prev_close": 415.79,
+      "close": 454.45,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR10/量0.83x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.19<0.20",
+        "非超賣回檔(Z5=-0.18, RSI3=45.2)"
+      ]
+    },
+    {
+      "symbol": "SMCI",
+      "name": "Super Micro 美超微",
+      "sector": "科技硬體與網通",
+      "gain_pct": 9.25,
+      "prev_close": 21.09,
+      "close": 23.04,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "族群熱度PR27<65",
+        "空頭防禦未過(Ret60 PR3/量0.82x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.20<0.20",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "ARM",
+      "name": "Arm Holdings 安謀",
+      "sector": "半導體與設備",
+      "gain_pct": 9.17,
+      "prev_close": 156.44,
+      "close": 170.79,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR2/量0.94x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.11<0.20",
+        "非超賣回檔(Z5=0.19, RSI3=51.9)"
+      ]
+    },
+    {
+      "symbol": "GEV",
+      "name": "GE Vernova",
+      "sector": "工業自動化與航太",
+      "gain_pct": 8.63,
+      "prev_close": 706.16,
+      "close": 767.07,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR55<65",
+        "空頭防禦未過(Ret60 PR18/量1.04x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.11<0.20",
+        "非超賣回檔(Z5=0.03, RSI3=42.2)",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "DELL",
+      "name": "Dell Technologies 戴爾",
+      "sector": "科技硬體與網通",
+      "gain_pct": 8.18,
+      "prev_close": 298.3,
+      "close": 322.7,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR27<65",
+        "空頭防禦未過(Ret60 PR4/量0.94x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.07<0.20",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "LRCX",
+      "name": "Lam Research 科林研發",
+      "sector": "半導體與設備",
+      "gain_pct": 7.94,
+      "prev_close": 171.27,
+      "close": 184.87,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR6/量0.97x)",
+        "非上升多頭排列",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "MU",
+      "name": "Micron 美光",
+      "sector": "半導體與設備",
+      "gain_pct": 7.87,
+      "prev_close": 743.26,
+      "close": 801.79,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR13/量1.19x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.03<0.20",
+        "非超賣回檔(Z5=0.32, RSI3=59.5)",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "QCOM",
+      "name": "Qualcomm 高通",
+      "sector": "半導體與設備",
+      "gain_pct": 7.69,
+      "prev_close": 145.98,
+      "close": 157.21,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 23.3% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR18/量0.73x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.20<0.20",
+        "前日K棒未止穩"
+      ]
+    }
+  ],
+  "prescreen": {
+    "beats_baseline": false,
+    "tested": 5,
+    "baseline": {
+      "is_cagr": 40.57,
+      "is_sharpe": 1.38,
+      "ytd_ret": 77.37,
+      "ytd_sharpe": 1.97
+    },
+    "best_candidate": null
+  },
+  "verdict": "PYTHON_SCREENED_KEPT_ORIGINAL",
+  "summary": "已執行 0-Token Python 本地預篩（測試 5 組候選參數），尚無候選能同時勝過現行 C0 基準（且非緊急大回撤），省下 AI Token 並維持原版策略。",
+  "review_file": "/Users/kerrywen/tw_quant_web/llm-wiki/paper_trading/ai_post_close_reviews/us_2026-12-16.json"
+}

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-17",
+  "timestamp": "2026-12-17 05:24:33",
+  "equity": 10000.0,
+  "cash": 10000.0,
+  "invested_value": 0.0,
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "breadth_pct": 25.2,
+  "open_count": 0,
+  "holdings": [],
+  "closed_trades": []
+}

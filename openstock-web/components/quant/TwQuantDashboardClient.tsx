@@ -24,8 +24,10 @@ import {
   DEFAULT_TW_UNIVERSE,
   DEFAULT_US_UNIVERSE,
   QUANT_API_BASE,
+  StockAnalysisError,
   TW_STOCK_CATALOG,
   US_STOCK_CATALOG,
+  type MarketScope,
   type StockSearchItem,
   type TwAuditReport,
   type TwHorizonType,
@@ -39,6 +41,7 @@ import {
   fetchTwStockAnalysis,
   formatExitReasonZh,
   formatHorizonZh,
+  isTaiwanSymbol,
   screenHighWinrateUniverse,
   searchQuantStocks,
 } from '@/lib/tw-quant';
@@ -58,6 +61,7 @@ export default function TwQuantDashboardClient() {
   // Universal stock search (by symbol or Chinese/English name)
   const [stockSearchInput, setStockSearchInput] = useState('');
   const [searchResults, setSearchResults] = useState<StockSearchItem[]>([]);
+  const [searchResultsQuery, setSearchResultsQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
 
@@ -79,6 +83,7 @@ export default function TwQuantDashboardClient() {
   const [selectedAnalysis, setSelectedAnalysis] = useState<TwStockAnalysis | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisSuggestions, setAnalysisSuggestions] = useState<StockSearchItem[]>([]);
   const chartSectionRef = useRef<HTMLDivElement>(null);
 
   // Consolidated collapsible drawers: Anti-Illusion Audit & Custom Portfolio Rotation
@@ -121,13 +126,15 @@ export default function TwQuantDashboardClient() {
   }, [market]);
 
   const inspectStockChart = useCallback(
-    async (sym: string, h: TwHorizonType = 'auto', yrs = screenYears, scrollToChart = false, mkt = market) => {
-      const clean = sym.trim().toUpperCase();
+    async (sym: string, h: TwHorizonType = 'auto', yrs = screenYears, scrollToChart = false, mkt: MarketScope = market) => {
+      const clean = sym.trim();
       if (!clean) return;
-      setSelectedSymbol(clean);
+      const displayInit = /^[A-Za-z0-9.-]+$/.test(clean) ? clean.toUpperCase() : clean;
+      setSelectedSymbol(displayInit);
       setSelectedHorizon(h);
       setAnalysisLoading(true);
       setAnalysisError(null);
+      setAnalysisSuggestions([]);
       if (scrollToChart) {
         setTimeout(() => {
           chartSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -135,10 +142,12 @@ export default function TwQuantDashboardClient() {
       }
       try {
         const res = await fetchTwStockAnalysis(clean, yrs, h, mkt);
+        setSelectedSymbol(res.symbol);
         setSelectedAnalysis(res);
       } catch (err) {
         setSelectedAnalysis(null);
-        setAnalysisError(err instanceof Error ? err.message : `無法載入 ${clean} 策略分析`);
+        setAnalysisError(err instanceof Error ? err.message : `無法載入 ${displayInit} 策略分析`);
+        setAnalysisSuggestions(err instanceof StockAnalysisError ? err.suggestions : []);
       } finally {
         setAnalysisLoading(false);
       }
@@ -246,16 +255,41 @@ export default function TwQuantDashboardClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [market]);
 
-  // Autocomplete search for ANY stock symbol or Chinese/English name
+  // Autocomplete search for ANY stock symbol or Chinese/English name (instant local + debounced remote w/ typo fallback)
   useEffect(() => {
     const q = stockSearchInput.trim();
     if (!q) {
       setSearchResults([]);
+      setSearchResultsQuery('');
       return;
     }
-    const localCatalog = (isUs ? US_STOCK_CATALOG : TW_STOCK_CATALOG)
-      .filter((s) => s.symbol.toLowerCase().includes(q.toLowerCase()) || s.name.toLowerCase().includes(q.toLowerCase()))
-      .map((s) => ({ symbol: s.symbol, name: s.name, sector: '', market: s.exchange }));
+    const qLower = q.toLowerCase();
+    const firstTok = qLower.split(/\s+/)[0];
+    const localPrimary: StockSearchItem[] = (isUs ? US_STOCK_CATALOG : TW_STOCK_CATALOG)
+      .filter(
+        (s) =>
+          s.symbol.toLowerCase().includes(qLower)
+          || s.symbol.toLowerCase() === firstTok
+          || s.name.toLowerCase().includes(qLower),
+      )
+      .map((s) => ({ symbol: s.symbol, name: s.name, sector: '', market: s.exchange, scope: market }));
+    const localCross: StockSearchItem[] = (isUs ? TW_STOCK_CATALOG : US_STOCK_CATALOG)
+      .filter(
+        (s) =>
+          s.symbol.toLowerCase() === qLower
+          || s.symbol.toLowerCase() === firstTok
+          || s.name.toLowerCase().includes(qLower),
+      )
+      .map((s) => ({
+        symbol: s.symbol,
+        name: s.name,
+        sector: '',
+        market: s.exchange,
+        scope: isUs ? 'tw' : 'us',
+      }));
+    const localImmediate = [...localPrimary, ...localCross].slice(0, 10);
+    setSearchResults(localImmediate);
+    setSearchResultsQuery(qLower);
 
     let active = true;
     const timer = setTimeout(async () => {
@@ -263,14 +297,16 @@ export default function TwQuantDashboardClient() {
       if (!active) return;
       const merged: StockSearchItem[] = [];
       const seen = new Set<string>();
-      for (const item of [...remote, ...localCatalog]) {
-        if (!seen.has(item.symbol)) {
-          seen.add(item.symbol);
+      for (const item of [...remote, ...localImmediate]) {
+        const key = `${item.scope ?? ''}:${item.symbol}`;
+        if (!seen.has(key)) {
+          seen.add(key);
           merged.push(item);
         }
       }
       setSearchResults(merged.slice(0, 10));
-    }, 160);
+      setSearchResultsQuery(qLower);
+    }, 150);
     return () => {
       active = false;
       clearTimeout(timer);
@@ -288,13 +324,51 @@ export default function TwQuantDashboardClient() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  const handleSubmitStockSearch = (e: React.FormEvent) => {
+  const resolveScopeFromItem = (item?: StockSearchItem, fallbackSym?: string): MarketScope => {
+    if (item?.scope === 'tw' || item?.scope === 'us') return item.scope;
+    const m = (item?.market ?? '').toUpperCase();
+    if (m === 'TW' || m === 'TWSE' || m === 'TPEX') return 'tw';
+    if (m === 'US' || m === 'NASDAQ' || m === 'NYSE') return 'us';
+    if (fallbackSym && isTaiwanSymbol(fallbackSym)) return 'tw';
+    if (fallbackSym && /^[A-Za-z][A-Za-z0-9.-]{0,6}$/.test(fallbackSym)) return 'us';
+    return market;
+  };
+
+  const handleSubmitStockSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = stockSearchInput.trim();
     if (!raw) return;
-    const chosenSym = searchResults[0]?.symbol ?? raw.split(/\s+/)[0].toUpperCase();
     setSearchOpen(false);
-    void inspectStockChart(chosenSym, 'auto', screenYears, true, market);
+
+    const qLower = raw.toLowerCase();
+    const firstTok = raw.split(/\s+/)[0];
+    // 1. If user selected "SYMBOL NAME" or typed an exact ticker directly, use it cleanly
+    const freshResults =
+      searchResultsQuery === qLower ? searchResults : await searchQuantStocks(raw, market, 8);
+    const directMatches = freshResults.filter((it) => !it.fuzzy);
+
+    const exactSymHit = directMatches.find(
+      (it) => it.symbol.toLowerCase() === qLower || it.symbol.toLowerCase() === firstTok.toLowerCase(),
+    );
+    if (exactSymHit) {
+      const targetMkt = resolveScopeFromItem(exactSymHit, exactSymHit.symbol);
+      void inspectStockChart(exactSymHit.symbol, 'auto', screenYears, true, targetMkt);
+      return;
+    }
+
+    // 2. If user typed a Chinese/English company name (e.g. "輝達", "台積電", "Tesla"), pick best direct match
+    if (directMatches.length > 0 && (raw.includes(' ') || /[^\x00-\x7F]/.test(raw) || raw.length >= 5)) {
+      const top = directMatches[0];
+      const targetMkt = resolveScopeFromItem(top, top.symbol);
+      setStockSearchInput(`${top.symbol} ${top.name}`);
+      void inspectStockChart(top.symbol, 'auto', screenYears, true, targetMkt);
+      return;
+    }
+
+    // 3. Otherwise send raw token to backend (which handles cross-market detection & returns fuzzy suggestions on 404)
+    const fallbackSym = firstTok.toUpperCase();
+    const fallbackMkt = resolveScopeFromItem(undefined, fallbackSym);
+    void inspectStockChart(fallbackSym, 'auto', screenYears, true, fallbackMkt);
   };
 
   const pm = screenResult?.portfolio_metrics;
@@ -408,31 +482,42 @@ export default function TwQuantDashboardClient() {
           {searchOpen && stockSearchInput.trim().length > 0 && (
             <div className="absolute right-0 left-0 z-30 mt-1.5 max-h-72 overflow-auto rounded-[10px] border border-line bg-card shadow-lg">
               {searchResults.length > 0 ? (
-                searchResults.map((item) => (
-                  <button
-                    key={item.symbol}
-                    type="button"
-                    onClick={() => {
-                      setStockSearchInput(`${item.symbol} ${item.name}`);
-                      setSearchOpen(false);
-                      void inspectStockChart(item.symbol, 'auto', screenYears, true, market);
-                    }}
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-hover"
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <span className="mono font-bold text-brand-ink">{item.symbol}</span>
-                      <span className="truncate text-foreground">{item.name}</span>
-                    </span>
-                    <span className="shrink-0 text-[11px] text-faint">{item.sector || item.market}</span>
-                  </button>
-                ))
+                searchResults.map((item) => {
+                  const targetMkt = resolveScopeFromItem(item, item.symbol);
+                  const isCross = targetMkt !== market;
+                  return (
+                    <button
+                      key={`${targetMkt}:${item.symbol}`}
+                      type="button"
+                      onClick={() => {
+                        setStockSearchInput(`${item.symbol} ${item.name}`);
+                        setSearchOpen(false);
+                        void inspectStockChart(item.symbol, 'auto', screenYears, true, targetMkt);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-hover"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="mono font-bold text-brand-ink">{item.symbol}</span>
+                        <span className="truncate text-foreground">{item.name}</span>
+                        {item.fuzzy && (
+                          <span className="pill is-warn shrink-0 px-1.5 py-0 text-[10px]">拼字相近？</span>
+                        )}
+                        {isCross && (
+                          <span className="pill shrink-0 px-1.5 py-0 text-[10px]">{targetMkt === 'tw' ? '台股' : '美股'}</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-faint">{item.sector || item.market}</span>
+                    </button>
+                  );
+                })
               ) : (
                 <button
                   type="button"
                   onClick={() => {
                     const sym = stockSearchInput.trim().toUpperCase();
+                    const targetMkt = resolveScopeFromItem(undefined, sym);
                     setSearchOpen(false);
-                    void inspectStockChart(sym, 'auto', screenYears, true, market);
+                    void inspectStockChart(sym, 'auto', screenYears, true, targetMkt);
                   }}
                   className="flex w-full items-center justify-between px-3 py-2.5 text-left text-xs hover:bg-hover"
                 >
@@ -600,7 +685,7 @@ export default function TwQuantDashboardClient() {
               <div className="flex items-center gap-2">
                 <select
                   value={selectedHorizon}
-                  onChange={(e) => void inspectStockChart(selectedSymbol, e.target.value as TwHorizonType, screenYears, false)}
+                  onChange={(e) => void inspectStockChart(selectedSymbol, e.target.value as TwHorizonType, screenYears, false, selectedAnalysis?.market ?? market)}
                   className="h-8 rounded-[8px] border border-line bg-canvas px-2 text-xs text-foreground outline-none"
                 >
                   <option value="auto">自動最佳週期</option>
@@ -619,8 +704,32 @@ export default function TwQuantDashboardClient() {
                 正在分析 {selectedSymbol} 短／中／長線策略勝率與 K 線進出場點...
               </div>
             ) : analysisError ? (
-              <div className="py-8 text-center text-sm text-down">
-                診斷 {selectedSymbol} 失敗：{analysisError}
+              <div className="flex flex-col items-center gap-3 py-8 text-center">
+                <p className="text-sm text-down">
+                  診斷 {selectedSymbol} 失敗：{analysisError}
+                </p>
+                {analysisSuggestions.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <span className="text-xs text-faint">一鍵改診斷相近標的：</span>
+                    {analysisSuggestions.map((item) => {
+                      const targetMkt = resolveScopeFromItem(item, item.symbol);
+                      return (
+                        <button
+                          key={`${targetMkt}:${item.symbol}`}
+                          type="button"
+                          onClick={() => {
+                            setStockSearchInput(`${item.symbol} ${item.name}`);
+                            void inspectStockChart(item.symbol, 'auto', screenYears, true, targetMkt);
+                          }}
+                          className="btn btn-ghost h-8 border border-brand/40 px-2.5 text-xs hover:border-brand"
+                        >
+                          <span className="mono font-bold text-brand-ink">{item.symbol}</span>
+                          <span>{item.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ) : selectedAnalysis ? (
               <div className="flex flex-col gap-4">
@@ -630,7 +739,7 @@ export default function TwQuantDashboardClient() {
                     <button
                       key={row.horizon}
                       type="button"
-                      onClick={() => void inspectStockChart(selectedSymbol, row.horizon, screenYears, false)}
+                      onClick={() => void inspectStockChart(selectedSymbol, row.horizon, screenYears, false, selectedAnalysis.market ?? market)}
                       className={cn(
                         'card p-3 text-left transition-colors hover:bg-hover',
                         selectedAnalysis.horizon === row.horizon && 'ring-1 ring-brand/70',
@@ -675,7 +784,7 @@ export default function TwQuantDashboardClient() {
                     symbol={selectedSymbol}
                     name={selectedStockName}
                     diagnostic={selectedAnalysis.entry_diagnostic}
-                    market={market}
+                    market={selectedAnalysis.market ?? market}
                   />
                 )}
 
