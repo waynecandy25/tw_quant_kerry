@@ -4,10 +4,12 @@ description: >-
   Rewrite and upgrade user prompts, task specs, and project goals using Felix
   Rieseberg's "How to be more ambitious: A tutorial for humans with models"
   framework (Altitude, Depth, Range, Outside Judge, Environment, and
-  Self-Efficacy). Use whenever the user asks to optimize, upgrade, or sharpen a
-  prompt, invoke the ambitious-prompt / Felix skill, push a request beyond
-  surface-level "speed" usage, design an ambitious multi-domain or expert-grade
-  prompt, or break out of timid/incremental task framing.
+  Self-Efficacy). Use whenever the user asks to optimize, upgrade, rewrite, or
+  sharpen a prompt — including Chinese triggers such as 「優化這段 prompt」、
+  「幫我優化 prompt」、「優化提示詞」、「改寫 prompt / 提示詞」、「把這個需求寫得更好」、
+  「用 Felix 文章優化」、「拉高高度/深度/廣度」— or wants to push a request beyond
+  surface-level "speed" usage into an expert-grade, verifiable multi-domain
+  prompt.
 ---
 
 # Ambitious Prompt Optimizer (Felix Rieseberg Framework)
