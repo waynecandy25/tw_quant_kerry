@@ -1,0 +1,198 @@
+{
+  "review_key": "us_2026-12-17",
+  "market": "us",
+  "close_date": "2026-12-17",
+  "timestamp": "2026-12-18 06:08:20",
+  "status": "SKIPPED_NO_EDGE_ZERO_TOKEN",
+  "pid": null,
+  "trigger_reasons": [
+    "漏抓 10 檔漲幅 ≥5% 標的 (ARM(+12.8%), NVDA(+11.8%), AMD(+11.6%))"
+  ],
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "missed_gainers": [
+    {
+      "symbol": "ARM",
+      "name": "Arm Holdings 安謀",
+      "sector": "半導體與設備",
+      "gain_pct": 12.77,
+      "prev_close": 170.79,
+      "close": 192.6,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR2/量1.00x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.07<0.20",
+        "非超賣回檔(Z5=1.70, RSI3=78.9)"
+      ]
+    },
+    {
+      "symbol": "NVDA",
+      "name": "NVIDIA 輝達",
+      "sector": "半導體與設備",
+      "gain_pct": 11.75,
+      "prev_close": 123.28,
+      "close": 137.77,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR3/量1.26x)",
+        "非上升多頭排列",
+        "非超賣回檔(Z5=-0.18, RSI3=41.4)"
+      ]
+    },
+    {
+      "symbol": "AMD",
+      "name": "AMD 超微",
+      "sector": "半導體與設備",
+      "gain_pct": 11.6,
+      "prev_close": 454.45,
+      "close": 507.18,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR12/量0.85x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.10<0.20",
+        "非超賣回檔(Z5=1.72, RSI3=77.0)"
+      ]
+    },
+    {
+      "symbol": "STX",
+      "name": "Seagate 希捷",
+      "sector": "科技硬體與網通",
+      "gain_pct": 11.14,
+      "prev_close": 567.56,
+      "close": 630.78,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "族群熱度PR36<65",
+        "空頭防禦未過(Ret60 PR7/量0.71x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.11<0.20",
+        "非超賣回檔(Z5=1.70, RSI3=77.4)"
+      ]
+    },
+    {
+      "symbol": "MRVL",
+      "name": "Marvell 邁威爾",
+      "sector": "半導體與設備",
+      "gain_pct": 11.02,
+      "prev_close": 159.15,
+      "close": 176.68,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR6/量0.87x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.07<0.20",
+        "非超賣回檔(Z5=1.71, RSI3=81.6)"
+      ]
+    },
+    {
+      "symbol": "SMCI",
+      "name": "Super Micro 美超微",
+      "sector": "科技硬體與網通",
+      "gain_pct": 10.42,
+      "prev_close": 23.04,
+      "close": 25.44,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "族群熱度PR36<65",
+        "空頭防禦未過(Ret60 PR4/量0.84x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.05<0.20",
+        "非超賣回檔(Z5=1.43, RSI3=69.0)"
+      ]
+    },
+    {
+      "symbol": "MSTR",
+      "name": "MicroStrategy",
+      "sector": "銀行與金融支付",
+      "gain_pct": 9.64,
+      "prev_close": 53.63,
+      "close": 58.8,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "族群熱度PR18<65",
+        "空頭防禦未過(Ret60 PR1/量1.85x)",
+        "非上升多頭排列",
+        "前日K棒未止穩"
+      ]
+    },
+    {
+      "symbol": "ON",
+      "name": "ON Semiconductor 安森美",
+      "sector": "半導體與設備",
+      "gain_pct": 9.51,
+      "prev_close": 64.65,
+      "close": 70.8,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR33/量0.88x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.06<0.20",
+        "非超賣回檔(Z5=1.30, RSI3=66.2)"
+      ]
+    },
+    {
+      "symbol": "WDC",
+      "name": "Western Digital",
+      "sector": "科技硬體與網通",
+      "gain_pct": 9.27,
+      "prev_close": 347.8,
+      "close": 380.03,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "族群熱度PR36<65",
+        "空頭防禦未過(Ret60 PR14/量0.68x)",
+        "非上升多頭排列",
+        "非超賣回檔(Z5=1.65, RSI3=86.5)"
+      ]
+    },
+    {
+      "symbol": "INTC",
+      "name": "Intel 英特爾",
+      "sector": "半導體與設備",
+      "gain_pct": 9.21,
+      "prev_close": 53.65,
+      "close": 58.59,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 25.2% < 40% 安全鎖",
+        "族群熱度PR9<65",
+        "空頭防禦未過(Ret60 PR2/量0.77x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.03<0.20",
+        "非超賣回檔(Z5=0.52, RSI3=52.5)"
+      ]
+    }
+  ],
+  "prescreen": {
+    "beats_baseline": false,
+    "tested": 5,
+    "baseline": {
+      "is_cagr": 40.57,
+      "is_sharpe": 1.38,
+      "ytd_ret": 77.37,
+      "ytd_sharpe": 1.97
+    },
+    "best_candidate": null
+  },
+  "verdict": "PYTHON_SCREENED_KEPT_ORIGINAL",
+  "summary": "已執行 0-Token Python 本地預篩（測試 5 組候選參數），尚無候選能同時勝過現行 C0 基準（且非緊急大回撤），省下 AI Token 並維持原版策略。",
+  "review_file": "/Users/kerrywen/tw_quant_web/llm-wiki/paper_trading/ai_post_close_reviews/us_2026-12-17.json"
+}

@@ -15,6 +15,7 @@ import pandas as pd
 
 from quant_engine.ai_optimizer import dispatch_ai_strategy_review, sync_ai_reviews_from_disk
 from quant_engine.macro_signals import (
+    fetch_macro_ohlcv,
     get_latest_tw_sox_signal,
     get_latest_us_macro_sweep_status,
 )
@@ -115,10 +116,124 @@ def _today_str() -> str:
     return datetime.now().strftime("%Y-%m-%d")
 
 
+def recommend_capital_allocation(market: str, initial_capital: float) -> dict:
+    """Return backtest-verified optimal allocation settings for a given market & initial capital."""
+    mkt = _norm_market(market)
+    is_us = mkt == "us"
+    cap = max(float(initial_capital), 1_000.0)
+
+    if is_us:
+        rec_sizing = "equal"
+        rec_fractional = True
+        rec_slots = 3
+        base_w = 0.33
+        est_slot = round(cap * base_w, 2)
+        slot_range = [est_slot, est_slot]
+        headline = "US-X2 固定等權 3 倉（33%×3）＋ TQQQ 65% 閒置停泊＋美股碎股"
+        rationale = (
+            f"7 年雙宇宙回測（US-200 +1,522.5% / MDD -23.6% / Cal 2.10；US-163 +1,096.3% / MDD -20.9%）證實"
+            f"固定等權 3 倉全面勝過波動率平價與分數加權；本金 ${cap:,.0f} 開啟碎股可吃滿單槽尾數現金、零跳單。"
+        )
+        badge = "US-200 +1,522.5% · MDD -23.6% · Cal 2.10"
+    else:
+        rec_sizing = "inv_atr_mild"
+        rec_fractional = False
+        rec_slots = 6
+        base_w = 0.165
+        est_slot = round(cap * base_w, 0)
+        slot_range = [round(cap * base_w * 0.70, 0), round(cap * base_w * 1.35, 0)]
+        tier_note = (
+            "10 萬級小資金不開零股會有 98.3% 買不到高價領頭羊；實測維持 6 倉＋盤中零股即使以 20 元低消壓測，"
+            "7 年年化僅差 0.1%，且波動率平價（0.70x–1.35x）將回撤嚴控在 -28.9% 並拉高 Sharpe 至 1.56。"
+            if cap < 500_000.0
+            else f"本金 {cap:,.0f} 元仍建議維持盤中零股（避免買不起台積電/世芯等高價領頭羊），並以溫和波動率平價（0.70x–1.35x）嚴守 MDD ≤ -30%。"
+        )
+        headline = "TW-2E3 雙主引擎 6 倉（50%中線+50%B5+SOX）＋波動率平價（InvATR_Mild）＋盤中零股"
+        rationale = tier_note
+        badge = "TW-220 +866.6% · MDD -28.9% · Sh 1.56"
+
+    return {
+        "market": mkt,
+        "initial_capital": round(cap, 2 if is_us else 0),
+        "recommended_strategy_mode": "wave_compound" if is_us else "tri_engine",
+        "recommended_sizing_mode": rec_sizing,
+        "recommended_odd_lot": True,
+        "recommended_fractional": rec_fractional,
+        "recommended_max_positions": rec_slots,
+        "base_slot_weight_pct": round(base_w * 100.0, 1),
+        "est_slot_amount": est_slot,
+        "slot_amount_range": slot_range,
+        "tqqq_sweep_pct": 65.0 if is_us else 0.0,
+        "headline": headline,
+        "rationale": rationale,
+        "backtest_badge": badge,
+    }
+
+
+def _compute_slot_weight(base_weight: float, sizing_mode: str, atr_pct: float, is_us: bool) -> float:
+    """Compute per-slot weight under 'equal' or 'inv_atr_mild' (0.70x–1.35x volatility parity)."""
+    mode = str(sizing_mode or ("equal" if is_us else "inv_atr_mild")).lower()
+    if mode == "inv_atr_mild":
+        ref_atr = 0.028 if is_us else 0.036
+        ratio = ref_atr / max(float(atr_pct), 0.008)
+        mult = float(np.clip(ratio, 0.70, 1.35))
+        return min(0.45, base_weight * mult)
+    return base_weight
+
+
+def _calc_buy_shares(
+    budget: float,
+    fill_price: float,
+    buy_fee: float,
+    *,
+    is_us: bool,
+    odd_lot: bool,
+    fractional: bool,
+    available_cash: float,
+) -> float:
+    """Calculate executable share quantity respecting TW odd-lot/board-lot and US fractional/integer rules."""
+    denom = fill_price * (1.0 + buy_fee)
+    if budget <= 0 or denom <= 0:
+        return 0.0
+    raw = budget / denom
+    if is_us and fractional:
+        sh = round(raw, 4)
+        while sh > 0 and (sh * denom) > available_cash:
+            sh = round(max(0.0, (available_cash * 0.9999) / denom), 4)
+            if (sh * denom) > available_cash:
+                sh = round(max(0.0, sh - 0.0001), 4)
+        return sh if sh >= 0.0001 else 0.0
+    lot = 1 if (is_us or odd_lot) else 1000
+    sh_i = (int(raw) // lot) * lot
+    while sh_i > 0 and (sh_i * denom) > available_cash:
+        sh_i -= lot
+    return float(max(sh_i, 0))
+
+
+def _sleeve_label_zh(sleeve: str) -> str:
+    return {
+        "MED_33": "中線量化 50%",
+        "MED_50": "中線量化 50%",
+        "BO_33": "突破起爆 B5",
+        "QQQ_SWEEP": "TQQQ 閒置停泊",
+        "WAVE_75": "美股波段領頭羊",
+        "WAVE_34": "波段領頭羊",
+        "MOM_25": "長線動能",
+    }.get(str(sleeve or ""), "策略核心")
+
+
+def _fmt_shares(sh: float, is_us: bool) -> float | int:
+    f = float(sh)
+    if (not is_us) or abs(f - round(f)) < 1e-6:
+        return int(round(f))
+    return round(f, 4)
+
+
 def _default_state(market: str = "tw") -> dict:
     mkt = _norm_market(market)
     is_us = mkt == "us"
-    cap = 100_000.0 if is_us else 1_000_000.0
+    cap = 10_000.0 if is_us else 100_000.0
+    alloc = recommend_capital_allocation(mkt, cap)
     return {
         "initialized": False,
         "market": mkt,
@@ -127,6 +242,9 @@ def _default_state(market: str = "tw") -> dict:
         "cash": cap,
         "target_days": 10,
         "odd_lot": True,
+        "fractional": bool(alloc["recommended_fractional"]),
+        "sizing_mode": str(alloc["recommended_sizing_mode"]),
+        "allocation_profile": alloc,
         "strategy_mode": "wave_compound" if is_us else "tri_engine",
         "max_positions": 3 if is_us else 6,
         "max_per_sector": 2,
@@ -149,6 +267,7 @@ def _default_state(market: str = "tw") -> dict:
         "positions": [],
         "trades": [],
         "daily_snapshots": [],
+        "today_stock_pnl": [],
         "optimization_log": [],
         "ai_reviews": [],
         "tomorrow_plan": {
@@ -234,6 +353,7 @@ def load_paper_state(market: str = "tw") -> dict:
         base.update(loaded)
         base["market"] = mkt
         base["currency"] = "USD" if mkt == "us" else "NTD"
+        base["allocation_profile"] = recommend_capital_allocation(mkt, float(base.get("initial_capital", 10_000.0 if mkt == "us" else 100_000.0)))
         base["auto_schedule"] = get_auto_schedule_info(mkt, base)
         sync_ai_reviews_from_disk(base, mkt)
         return base
@@ -248,6 +368,7 @@ def save_paper_state(state: dict, market: Optional[str] = None) -> dict:
     PAPER_DIR.mkdir(parents=True, exist_ok=True)
     DAILY_DIR.mkdir(parents=True, exist_ok=True)
     state["market"] = mkt
+    state["allocation_profile"] = recommend_capital_allocation(mkt, float(state.get("initial_capital", 10_000.0 if mkt == "us" else 100_000.0)))
     state["last_updated"] = _now_iso()
     state["auto_schedule"] = get_auto_schedule_info(mkt, state)
     _state_path(mkt).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -256,6 +377,7 @@ def save_paper_state(state: dict, market: Optional[str] = None) -> dict:
 
 def _snapshot_holdings(state: dict) -> list[dict]:
     """Build compact per-position buy/current price snapshot for daily observation logs."""
+    is_us = _norm_market(state.get("market", "tw")) == "us"
     out: list[dict] = []
     for pos in state.get("positions", []):
         entry_p = float(pos["entry_price"])
@@ -269,7 +391,7 @@ def _snapshot_holdings(state: dict) -> list[dict]:
             {
                 "symbol": pos["symbol"],
                 "name": pos.get("name", pos["symbol"]),
-                "shares": int(pos["shares"]),
+                "shares": _fmt_shares(float(pos["shares"]), is_us),
                 "entry_price": round(entry_p, 2),
                 "current_price": round(cur_p, 2),
                 "return_pct": round(ret_pct, 2),
@@ -280,11 +402,12 @@ def _snapshot_holdings(state: dict) -> list[dict]:
 
 def _snapshot_closed_trades(state: dict, date_str: str) -> list[dict]:
     """Build compact closed-trade summary (entry -> exit price) for a given snapshot date."""
+    is_us = _norm_market(state.get("market", "tw")) == "us"
     return [
         {
             "symbol": t["symbol"],
             "name": t.get("name", t["symbol"]),
-            "shares": int(t["shares"]),
+            "shares": _fmt_shares(float(t["shares"]), is_us),
             "entry_price": round(float(t["entry_price"]), 2),
             "exit_price": round(float(t["exit_price"]), 2),
             "return_pct": round(float(t["return_pct"]), 2),
@@ -295,23 +418,190 @@ def _snapshot_closed_trades(state: dict, date_str: str) -> list[dict]:
     ]
 
 
+def _build_daily_stock_pnl_breakdown(
+    state: dict,
+    date_str: str,
+    prev_equity: float,
+    cur_equity: float,
+) -> tuple[list[dict], float, float, float]:
+    """Compute strictly conserved per-stock daily PnL & portfolio attribution for `date_str`.
+
+    Accounting conservation identity:
+      sum(today_pnl across HOLD + NEW_BUY + CLOSED + INTRADAY_RT) == cur_equity - prev_equity
+    """
+    is_us = _norm_market(state.get("market", "tw")) == "us"
+    nd = 2
+    rows: list[dict] = []
+    tot_today_pnl = 0.0
+
+    # 1. Open positions (HOLD from prior day OR NEW_BUY opened today)
+    for pos in state.get("positions", []):
+        sh = float(pos["shares"])
+        entry_p = float(pos["entry_price"])
+        cur_p = float(pos.get("current_price") or entry_p)
+        entry_cost = float(pos.get("entry_cost") or (sh * entry_p))
+        cur_val = sh * cur_p
+        is_new = str(pos.get("entry_date", "")) == date_str
+        if is_new:
+            status = "NEW_BUY"
+            prev_p = entry_p
+            today_pnl = cur_val - entry_cost
+            today_ret_pct = (today_pnl / entry_cost * 100.0) if entry_cost > 0 else 0.0
+        else:
+            status = "HOLD"
+            prev_p = float(pos.get("prev_close_price") if pos.get("prev_close_price") is not None else entry_p)
+            prev_val = sh * prev_p
+            today_pnl = cur_val - prev_val
+            today_ret_pct = ((cur_p / prev_p - 1.0) * 100.0) if prev_p > 0 else 0.0
+
+        contrib_pct = (today_pnl / prev_equity * 100.0) if prev_equity > 0 else 0.0
+        weight_pct = (cur_val / cur_equity * 100.0) if cur_equity > 0 else 0.0
+        tot_today_pnl += today_pnl
+
+        pos["today_pnl"] = round(today_pnl, nd)
+        pos["today_return_pct"] = round(today_ret_pct, 2)
+        pos["contribution_pct"] = round(contrib_pct, 2)
+        pos["weight_pct"] = round(weight_pct, 1)
+
+        rows.append(
+            {
+                "symbol": pos["symbol"],
+                "name": pos.get("name", pos["symbol"]),
+                "sleeve": str(pos.get("sleeve", "WAVE_75")),
+                "sleeve_label": _sleeve_label_zh(str(pos.get("sleeve", ""))),
+                "status": status,
+                "shares": _fmt_shares(sh, is_us),
+                "entry_price": round(entry_p, 2),
+                "prev_price": round(prev_p, 2),
+                "price": round(cur_p, 2),
+                "market_value": round(cur_val, nd),
+                "weight_pct": round(weight_pct, 1),
+                "today_pnl": round(today_pnl, nd),
+                "today_return_pct": round(today_ret_pct, 2),
+                "contribution_pct": round(contrib_pct, 2),
+                "unrealized_pnl": round(float(pos.get("unrealized_pnl", 0.0)), nd),
+                "unrealized_pct": round(float(pos.get("unrealized_pct", 0.0)), 2),
+                "realized_pnl": None,
+                "stop_distance_pct": round(float(pos.get("stop_distance_pct", 0.0)), 2),
+            }
+        )
+
+    # 2. Positions closed on `date_str` (CLOSED from prior day OR INTRADAY_RT opened & closed same day)
+    for tr in state.get("trades", []):
+        if tr.get("exit_date") != date_str:
+            continue
+        sh = float(tr["shares"])
+        entry_p = float(tr["entry_price"])
+        exit_p = float(tr["exit_price"])
+        entry_cost = float(tr["entry_cost"]) if tr.get("entry_cost") is not None else (sh * entry_p)
+        net_pnl_val = float(tr["net_pnl"]) if tr.get("net_pnl") is not None else (sh * exit_p - entry_cost)
+        net_proc = (
+            float(tr["net_proceeds"])
+            if tr.get("net_proceeds") is not None
+            else (entry_cost + net_pnl_val)
+        )
+        same_day = str(tr.get("entry_date", "")) == date_str
+        if same_day:
+            status = "CLOSED"
+            prev_p = entry_p
+            base_val = entry_cost
+            today_pnl = net_proc - entry_cost
+        else:
+            status = "CLOSED"
+            prev_p = float(tr["prev_snapshot_price"]) if tr.get("prev_snapshot_price") is not None else entry_p
+            base_val = sh * prev_p
+            today_pnl = net_proc - base_val
+        today_ret_pct = (today_pnl / base_val * 100.0) if base_val > 0 else 0.0
+        contrib_pct = (today_pnl / prev_equity * 100.0) if prev_equity > 0 else 0.0
+        tot_today_pnl += today_pnl
+
+        rows.append(
+            {
+                "symbol": tr["symbol"],
+                "name": tr.get("name", tr["symbol"]),
+                "sleeve": str(tr.get("sleeve", "WAVE_75")),
+                "sleeve_label": _sleeve_label_zh(str(tr.get("sleeve", ""))),
+                "status": status,
+                "shares": _fmt_shares(sh, is_us),
+                "entry_price": round(entry_p, 2),
+                "prev_price": round(prev_p, 2),
+                "price": round(exit_p, 2),
+                "market_value": 0.0,
+                "weight_pct": 0.0,
+                "today_pnl": round(today_pnl, nd),
+                "today_return_pct": round(today_ret_pct, 2),
+                "contribution_pct": round(contrib_pct, 2),
+                "unrealized_pnl": 0.0,
+                "unrealized_pct": 0.0,
+                "realized_pnl": round(net_pnl_val, nd),
+                "realized_pct": round(float(tr["return_pct"]), 2),
+                "exit_reason": str(tr.get("exit_reason", "")),
+                "stop_distance_pct": 0.0,
+            }
+        )
+
+    rows.sort(key=lambda r: (0 if r["status"] != "CLOSED" else 1, -abs(float(r["today_pnl"]))))
+    eq_delta = cur_equity - prev_equity
+    gap = tot_today_pnl - eq_delta
+    return rows, round(tot_today_pnl, nd), round(eq_delta, nd), round(gap, 4)
+
+
 def _sync_today_snapshot(state: dict, date_str: str) -> None:
-    """Keep today's snapshot synchronized with latest equity, holdings, and closed trades."""
-    snaps = state.get("daily_snapshots", [])
+    """Keep today's snapshot synchronized (creating it when positions/trades exist on a newer date)."""
+    snaps = state.setdefault("daily_snapshots", [])
+    has_activity = bool(state.get("positions")) or any(t.get("exit_date") == date_str for t in state.get("trades", []))
     if not snaps or snaps[-1].get("date") != date_str:
-        return
+        if snaps and str(snaps[-1].get("date", "")) > date_str:
+            return
+        if not has_activity:
+            return
+        snaps.append(
+            {
+                "date": date_str,
+                "timestamp": _now_iso(),
+                "equity": float(state.get("summary", {}).get("equity") or state.get("initial_capital") or 0.0),
+                "cash": float(state.get("summary", {}).get("cash") or state.get("cash") or 0.0),
+                "invested_value": float(state.get("summary", {}).get("invested_value") or 0.0),
+                "daily_return_pct": 0.0,
+                "cum_return_pct": 0.0,
+                "breadth_pct": state.get("latest_breadth_pct"),
+                "open_count": len(state.get("positions", [])),
+                "holdings": [],
+                "closed_trades": [],
+                "stock_pnl_breakdown": [],
+            }
+        )
+        state["day_count"] = len(snaps)
     summary = state.get("summary", {})
+    prev_eq = (
+        float(snaps[-2]["equity"])
+        if len(snaps) >= 2
+        else float(state.get("initial_capital") or summary.get("equity") or snaps[-1].get("equity") or 0.0)
+    )
+    if "cash" in state:
+        cur_eq = float(state["cash"]) + sum(
+            float(p["shares"]) * float(p.get("current_price") or p["entry_price"]) for p in state.get("positions", [])
+        )
+    else:
+        cur_eq = float(summary.get("equity") or snaps[-1].get("equity") or 0.0)
+    breakdown, tot_pnl, eq_delta, gap = _build_daily_stock_pnl_breakdown(state, date_str, prev_eq, cur_eq)
+    state["today_stock_pnl"] = breakdown
     snaps[-1].update(
         {
             "timestamp": _now_iso(),
             "equity": summary.get("equity", snaps[-1].get("equity", 0)),
             "cash": summary.get("cash", snaps[-1].get("cash", 0)),
             "invested_value": summary.get("invested_value", snaps[-1].get("invested_value", 0)),
+            "prev_equity": round(prev_eq, 2),
+            "daily_pnl": tot_pnl,
+            "equity_delta": eq_delta,
+            "accounting_gap": gap,
             "daily_return_pct": summary.get("daily_return_pct", snaps[-1].get("daily_return_pct", 0.0)),
             "cum_return_pct": summary.get("cum_return_pct", snaps[-1].get("cum_return_pct", 0.0)),
             "open_count": len(state.get("positions", [])),
             "holdings": _snapshot_holdings(state),
             "closed_trades": _snapshot_closed_trades(state, date_str),
+            "stock_pnl_breakdown": breakdown,
         }
     )
 
@@ -355,7 +645,7 @@ def _load_sealed_stat_benchmark(market: str) -> Optional[dict]:
         return None
 
 
-def _recompute_summary(state: dict) -> dict:
+def _recompute_summary(state: dict, as_of_date: Optional[str] = None) -> dict:
     """Recompute equity, realized/unrealized PnL, win rate, and returns from positions/trades."""
     cash = float(state["cash"])
     invested = 0.0
@@ -364,11 +654,12 @@ def _recompute_summary(state: dict) -> dict:
     buy_fee = 0.001425 * float(state["fee_discount"])
     is_wave = str(state.get("strategy_mode", "wave_compound")) in ("tri_engine", "wave_compound", "dual_engine")
     is_us = _norm_market(state.get("market", "tw")) == "us"
+    nd = 2 if is_us else 0
     be_mult = _wave_be_atr(state.get("market", "tw")) if is_wave else 1.0
     breadth_pct = float(state.get("latest_breadth_pct") or 50.0)
 
     for pos in state["positions"]:
-        shares = int(pos["shares"])
+        shares = float(pos["shares"])
         entry_p = float(pos["entry_price"])
         atr = max(float(pos.get("entry_atr", entry_p * 0.02)), entry_p * 0.005)
         cur_p = float(pos.get("current_price") or entry_p)
@@ -387,10 +678,10 @@ def _recompute_summary(state: dict) -> dict:
         )
         mkt_val = shares * cur_p
         invested += mkt_val
-        entry_cost = float(pos["entry_cost"])
+        entry_cost = float(pos.get("entry_cost") or (shares * entry_p))
         net_est = mkt_val * (1.0 - sell_rate) - entry_cost
-        pos["market_value"] = round(mkt_val, 0)
-        pos["unrealized_pnl"] = round(net_est, 0)
+        pos["market_value"] = round(mkt_val, nd)
+        pos["unrealized_pnl"] = round(net_est, nd)
         pos["unrealized_pct"] = round((net_est / entry_cost * 100.0) if entry_cost > 0 else 0.0, 2)
         if is_qqq_sweep:
             pos["stop_distance_pct"] = 0.0
@@ -434,11 +725,15 @@ def _recompute_summary(state: dict) -> dict:
     realized_total = sum(float(t["net_pnl"]) for t in trades)
 
     snaps = state["daily_snapshots"]
+    ref_date = as_of_date or _today_str()
     prev_eq = float(snaps[-2]["equity"]) if len(snaps) >= 2 else init_cap
-    today_str = _today_str()
-    if snaps and snaps[-1]["date"] != today_str:
+    if snaps and snaps[-1]["date"] != ref_date:
         prev_eq = float(snaps[-1]["equity"])
     daily_ret = (equity / prev_eq - 1.0) * 100.0 if prev_eq > 0 else 0.0
+
+    # Refresh per-stock daily PnL attribution against prev_eq
+    breakdown, tot_today_pnl, _, _ = _build_daily_stock_pnl_breakdown(state, ref_date, prev_eq, equity)
+    state["today_stock_pnl"] = breakdown
 
     reg_trials = 1
     if TRIAL_REGISTRY_PATH.exists():
@@ -452,11 +747,12 @@ def _recompute_summary(state: dict) -> dict:
     )
     prev_lw = state.get("summary", {}).get("lw_risk") if isinstance(state.get("summary"), dict) else None
     state["summary"] = {
-        "equity": round(equity, 0),
-        "cash": round(cash, 0),
-        "invested_value": round(invested, 0),
-        "realized_pnl": round(realized_total, 0),
-        "unrealized_pnl": round(unrealized_total, 0),
+        "equity": round(equity, nd),
+        "cash": round(cash, nd),
+        "invested_value": round(invested, nd),
+        "realized_pnl": round(realized_total, nd),
+        "unrealized_pnl": round(unrealized_total, nd),
+        "daily_pnl": round(tot_today_pnl, 2),
         "cum_return_pct": round(cum_ret, 2),
         "daily_return_pct": round(daily_ret, 2),
         "win_rate_pct": round(win_rate, 1),
@@ -801,13 +1097,23 @@ def refresh_live_mtm(market: str = "tw") -> dict:
     sell_fee = buy_fee + float(state["tax_rate"])
     if positions:
         syms = [p["symbol"] for p in positions]
+        today_str = _today_str()
+        snaps_pre = state.get("daily_snapshots", [])
+        last_snap_date = str(snaps_pre[-1]["date"]) if snaps_pre else ""
+        is_new_day = bool(last_snap_date and last_snap_date != today_str)
         try:
             quotes = fetch_us_realtime_quotes(syms) if mkt == "us" else fetch_realtime_quotes(syms)
             q_map = {q.symbol: q for q in quotes}
             for pos in positions:
+                if is_new_day and str(pos.get("entry_date", "")) != today_str and pos.get("prev_close_date") != last_snap_date:
+                    pos["prev_close_price"] = round(float(pos.get("current_price") or pos["entry_price"]), 2)
+                    pos["prev_close_date"] = last_snap_date
                 q = q_map.get(pos["symbol"])
                 if q and not np.isnan(q.price) and q.price > 0:
                     live_p = float(q.price)
+                    if pos.get("prev_close_price") is None and str(pos.get("entry_date", "")) != today_str and not np.isnan(q.prev_close) and q.prev_close > 0:
+                        pos["prev_close_price"] = round(float(q.prev_close), 2)
+                        pos["prev_close_date"] = last_snap_date or pos.get("entry_date")
                     pos["current_price"] = round(live_p, 2)
                     pos["quote_time"] = q.timestamp
                     pos["name"] = q.name or pos.get("name", pos["symbol"])
@@ -893,20 +1199,43 @@ def refresh_live_mtm(market: str = "tw") -> dict:
 
 
 def init_paper_account(
-    initial_capital: float = 1_000_000.0,
+    initial_capital: float = 100_000.0,
     target_days: int = 10,
-    odd_lot: bool = True,
+    odd_lot: Optional[bool] = None,
+    fractional: Optional[bool] = None,
+    sizing_mode: Optional[str] = None,
     top_n: int = 200,
     hot_sector_filter: bool = True,
     strategy_mode: Optional[str] = None,
     auto_run_day1: bool = True,
     market: str = "tw",
+    start_date: Optional[str] = None,
 ) -> dict:
-    """Reset/create a 10-day live paper-trading challenge account with user capital."""
+    """Reset/create a live paper-trading account with capital-tier optimal defaults (optionally replaying causally from start_date)."""
     mkt = _norm_market(market)
-    default_mode = "wave_compound" if mkt == "us" else "tri_engine"
+    alloc = recommend_capital_allocation(mkt, initial_capital)
+    default_mode = str(alloc["recommended_strategy_mode"])
     valid_modes = ("dual_engine", "wave_compound", "defensive_short") if mkt == "us" else ("tri_engine", "dual_engine", "wave_compound", "defensive_short")
     mode = default_mode if strategy_mode not in valid_modes else str(strategy_mode)
+    valid_sizing = ("inv_atr_mild", "equal")
+    s_mode = str(alloc["recommended_sizing_mode"]) if sizing_mode not in valid_sizing else str(sizing_mode)
+    use_odd = bool(alloc["recommended_odd_lot"]) if odd_lot is None else bool(odd_lot)
+    use_frac = bool(alloc["recommended_fractional"]) if fractional is None else bool(fractional)
+
+    if start_date and str(start_date).strip():
+        return reset_and_replay_from_date(
+            market=mkt,
+            start_date=str(start_date).strip(),
+            initial_capital=float(initial_capital),
+            target_days=max(1, int(target_days)),
+            odd_lot=use_odd,
+            fractional=use_frac,
+            sizing_mode=s_mode,
+            strategy_mode=mode,
+            top_n=max(20, min(int(top_n), 180 if mkt == "us" else 220)),
+            hot_sector_filter=bool(hot_sector_filter),
+        )
+
     state = _default_state(mkt)
     state.update(
         {
@@ -916,7 +1245,10 @@ def init_paper_account(
             "initial_capital": float(initial_capital),
             "cash": float(initial_capital),
             "target_days": max(1, int(target_days)),
-            "odd_lot": bool(odd_lot),
+            "odd_lot": use_odd,
+            "fractional": use_frac,
+            "sizing_mode": s_mode,
+            "allocation_profile": alloc,
             "strategy_mode": mode,
             "max_positions": 6 if mode in ("tri_engine", "dual_engine") else (3 if mode == "wave_compound" else 5),
             "top_n": max(20, min(int(top_n), 180 if mkt == "us" else 220)),
@@ -1030,7 +1362,13 @@ def run_daily_cycle(market: str = "tw") -> dict:
     stock_pos_count_pre = sum(1 for p in state["positions"] if p.get("sleeve") != "QQQ_SWEEP")
     need_cash_for_us_stock = bool(preset_buys_preview) and (stock_pos_count_pre < int(state["max_positions"])) and latest_breadth >= 0.40
     surviving_positions = []
+    snaps_pre = state.get("daily_snapshots", [])
+    last_snap_date = str(snaps_pre[-1]["date"]) if snaps_pre else ""
+    is_new_day = (last_snap_date != today_str)
     for pos in state["positions"]:
+        if is_new_day and pos.get("prev_close_date") != last_snap_date and str(pos.get("entry_date", "")) != today_str:
+            pos["prev_close_price"] = round(float(pos.get("current_price") or pos["entry_price"]), 2)
+            pos["prev_close_date"] = last_snap_date or pos.get("entry_date", today_str)
         sym = pos["symbol"]
         q = live_map.get(sym)
         feats = feature_map.get(sym)
@@ -1187,7 +1525,7 @@ def run_daily_cycle(market: str = "tw") -> dict:
 
         if exit_reason is not None:
             fill_p = cur_price * (1.0 - slip)
-            shares = int(pos["shares"])
+            shares = float(pos["shares"])
             revenue = shares * fill_p * (1.0 - sell_fee)
             net_pnl = revenue - float(pos["entry_cost"])
             ret_pct = (revenue / float(pos["entry_cost"]) - 1.0) * 100.0 if float(pos["entry_cost"]) > 0 else 0.0
@@ -1201,9 +1539,12 @@ def run_daily_cycle(market: str = "tw") -> dict:
                     "exit_date": today_str,
                     "entry_price": round(float(pos["entry_price"]), 2),
                     "exit_price": round(fill_p, 2),
-                    "shares": shares,
+                    "prev_snapshot_price": round(float(pos.get("prev_close_price") or pos["entry_price"]), 2) if pos.get("entry_date") != today_str else None,
+                    "entry_cost": round(float(pos["entry_cost"]), 2),
+                    "net_proceeds": round(revenue, 2),
+                    "shares": _fmt_shares(shares, is_us),
                     "hold_days": pos["hold_days"],
-                    "net_pnl": round(net_pnl, 0),
+                    "net_pnl": round(net_pnl, 2 if is_us else 0),
                     "return_pct": round(ret_pct, 2),
                     "exit_reason": exit_reason,
                 }
@@ -1267,27 +1608,36 @@ def run_daily_cycle(market: str = "tw") -> dict:
             fill_p = raw_price * (1.0 + slip)
             atr_val = float(item["atr"])
             atr_pct = float(item.get("atr_pct", (atr_val / max(raw_price, 1.0)) * 100.0)) / 100.0
+            sizing_mode = str(state.get("sizing_mode") or ("equal" if is_us else "inv_atr_mild"))
             if sleeve == "MOM_25":
-                slot_weight = 0.25 * 0.33
+                slot_weight = _compute_slot_weight(0.25 * 0.33, sizing_mode, atr_pct, is_us)
                 init_stop = round(fill_p - 3.0 * atr_val, 2)
                 reason_lbl = f"雙引擎[長線動能25%] 預排進場（權重 {slot_weight*100:.1f}% · 3.0 ATR停損）"
             elif sleeve in ("MED_50", "MED_33"):
-                slot_weight = 0.50 * 0.33
+                slot_weight = _compute_slot_weight(0.50 * 0.33, sizing_mode, atr_pct, is_us)
                 init_stop = round(fill_p - 2.5 * atr_val, 2)
                 lbl = "雙主引擎[中線量化50%]" if is_tri_mode else "雙引擎[中線量化50%]"
                 reason_lbl = f"{lbl} 預排進場（權重 {slot_weight*100:.1f}% · 2.5 ATR停損 · 廣度<40%退場）"
             elif sleeve == "BO_33":
-                slot_weight = 0.50 * 0.33
+                slot_weight = _compute_slot_weight(0.50 * 0.33, sizing_mode, atr_pct, is_us)
                 init_stop = round(fill_p - 2.2 * atr_val, 2)
                 reason_lbl = f"雙主引擎[突破起爆50% B5・3倉] 預排進場（權重 {slot_weight*100:.1f}% · 2.2 ATR初始停損 · EMA20護城河）"
             else:
                 wave_w = 0.15 if (is_tri_mode and not is_us) else (0.75 if (is_dual_mode and is_us) else (0.50 if is_dual_mode else 1.0))
-                slot_weight = (wave_w * 0.33) if is_wave_mode else min(0.25, max(0.10, 0.008 / max(atr_pct, 0.01)))
+                base_w = (wave_w * 0.33) if is_wave_mode else min(0.25, max(0.10, 0.008 / max(atr_pct, 0.01)))
+                slot_weight = _compute_slot_weight(base_w, sizing_mode, atr_pct, is_us) if is_wave_mode else base_w
                 init_stop = round(fill_p - (2.2 if is_wave_mode else spec.stop_atr) * atr_val, 2)
                 reason_lbl = f"依前日盤後預排進場（權重 {slot_weight*100:.1f}% · 緊急止血 {round(fill_p - 3.0 * atr_val, 2)}）"
             budget = min(total_eq * slot_weight, float(state["cash"]))
-            raw_shares = budget / (fill_p * (1.0 + buy_fee))
-            buy_shares = int(raw_shares) if (is_us or state.get("odd_lot", True)) else int(raw_shares // 1000) * 1000
+            buy_shares = _calc_buy_shares(
+                budget,
+                fill_p,
+                buy_fee,
+                is_us=is_us,
+                odd_lot=bool(state.get("odd_lot", True)),
+                fractional=bool(state.get("fractional", is_us)),
+                available_cash=float(state["cash"]),
+            )
             if buy_shares <= 0:
                 continue
             cost = buy_shares * fill_p * (1.0 + buy_fee)
@@ -1302,11 +1652,13 @@ def run_daily_cycle(market: str = "tw") -> dict:
                     "sleeve": sleeve,
                     "sector_code": sec_code,
                     "sector_name": item.get("sector_name", "強勢族群"),
-                    "shares": buy_shares,
+                    "shares": _fmt_shares(buy_shares, is_us),
                     "entry_date": today_str,
                     "last_counted_date": today_str,
                     "entry_price": round(fill_p, 2),
                     "current_price": round(float(q.price) if (q and not np.isnan(q.price) and q.price > 0) else raw_price, 2),
+                    "prev_close_price": None,
+                    "prev_close_date": None,
                     "entry_cost": round(cost, 2),
                     "entry_atr": round(atr_val, 2),
                     "trail_stop": init_stop,
@@ -1364,7 +1716,15 @@ def run_daily_cycle(market: str = "tw") -> dict:
                 pass
             if qqq_px > 0:
                 fill_q = qqq_px * (1.0 + slip)
-                q_shares = int((float(state["cash"]) * sweep_frac) // (fill_q * (1.0 + buy_fee)))
+                q_shares = _calc_buy_shares(
+                    float(state["cash"]) * sweep_frac,
+                    fill_q,
+                    buy_fee,
+                    is_us=True,
+                    odd_lot=True,
+                    fractional=bool(state.get("fractional", True)),
+                    available_cash=float(state["cash"]),
+                )
                 if q_shares > 0:
                     q_cost = q_shares * fill_q * (1.0 + buy_fee)
                     if q_cost <= float(state["cash"]):
@@ -1376,11 +1736,13 @@ def run_daily_cycle(market: str = "tw") -> dict:
                                 "sleeve": "QQQ_SWEEP",
                                 "sector_code": "ETF",
                                 "sector_name": "宏觀ETF停泊",
-                                "shares": q_shares,
+                                "shares": _fmt_shares(q_shares, True),
                                 "entry_date": today_str,
                                 "last_counted_date": today_str,
                                 "entry_price": round(fill_q, 2),
                                 "current_price": round(qqq_px, 2),
+                                "prev_close_price": None,
+                                "prev_close_date": None,
                                 "entry_cost": round(q_cost, 2),
                                 "entry_atr": round(qqq_px * 0.03, 2),
                                 "trail_stop": 0.0,
@@ -1746,25 +2108,40 @@ def run_daily_cycle(market: str = "tw") -> dict:
     }
 
     # 4. Record today's snapshot + Ledoit-Wolf shrinkage risk + Blind Forward OOS Lock
-    _recompute_summary(state)
+    _recompute_summary(state, as_of_date=today_str)
     eq_now = max(float(state["summary"]["equity"]), 1.0)
     pos_syms = [p["symbol"] for p in state["positions"]]
-    pos_weights = [(int(p["shares"]) * float(p.get("current_price", p["entry_price"]))) / eq_now for p in state["positions"]]
+    pos_weights = [(float(p["shares"]) * float(p.get("current_price", p["entry_price"]))) / eq_now for p in state["positions"]]
     state["summary"]["lw_risk"] = compute_lw_portfolio_risk_metrics(ohlcv_map, pos_syms, pos_weights)
 
     snaps = state["daily_snapshots"]
+    prev_eq = (
+        float(snaps[-2]["equity"])
+        if (snaps and snaps[-1]["date"] == today_str and len(snaps) >= 2)
+        else (float(snaps[-1]["equity"]) if (snaps and snaps[-1]["date"] != today_str) else float(state["initial_capital"]))
+    )
+    cur_exact_eq = float(state["cash"]) + sum(
+        float(p["shares"]) * float(p.get("current_price") or p["entry_price"]) for p in state["positions"]
+    )
+    breakdown, tot_daily_pnl, eq_delta, acc_gap = _build_daily_stock_pnl_breakdown(state, today_str, prev_eq, cur_exact_eq)
+    state["today_stock_pnl"] = breakdown
     snap_entry = {
         "date": today_str,
         "timestamp": _now_iso(),
         "equity": state["summary"]["equity"],
         "cash": state["summary"]["cash"],
         "invested_value": state["summary"]["invested_value"],
+        "prev_equity": round(prev_eq, 2),
+        "daily_pnl": tot_daily_pnl,
+        "equity_delta": eq_delta,
+        "accounting_gap": acc_gap,
         "daily_return_pct": state["summary"]["daily_return_pct"],
         "cum_return_pct": state["summary"]["cum_return_pct"],
         "breadth_pct": state["latest_breadth_pct"],
         "open_count": len(state["positions"]),
         "holdings": _snapshot_holdings(state),
         "closed_trades": _snapshot_closed_trades(state, today_str),
+        "stock_pnl_breakdown": breakdown,
     }
     if snaps and snaps[-1]["date"] == today_str:
         snaps[-1] = snap_entry
@@ -1773,11 +2150,12 @@ def run_daily_cycle(market: str = "tw") -> dict:
 
     state["day_count"] = len(snaps)
     state["status"] = "COMPLETED_10D" if state["day_count"] >= int(state["target_days"]) else "ACTIVE"
-    _recompute_summary(state)
+    _recompute_summary(state, as_of_date=today_str)
     state["summary"]["lw_risk"] = compute_lw_portfolio_risk_metrics(ohlcv_map, pos_syms, pos_weights)
     snap_entry["daily_return_pct"] = state["summary"]["daily_return_pct"]
     snap_entry["holdings"] = _snapshot_holdings(state)
     snap_entry["closed_trades"] = _snapshot_closed_trades(state, today_str)
+    snap_entry["stock_pnl_breakdown"] = state["today_stock_pnl"]
 
     diag = _generate_optimization_diagnosis(state, latest_breadth)
     state["optimization_log"].append(diag)
@@ -1957,10 +2335,22 @@ def _build_recommended_candidates(
 
         q = live_map.get(sym)
         ref_px = float(q.price) if (q and not np.isnan(q.price) and q.price > 0) else close_v
-        cand_weight = 0.165 if ((not is_us) and mode == "tri_engine" and best_track == "breakout") else slot_weight
+        base_cand_w = 0.165 if ((not is_us) and mode == "tri_engine" and best_track == "breakout") else slot_weight
+        sizing_mode = str(state.get("sizing_mode") or ("equal" if is_us else "inv_atr_mild"))
+        cand_weight = _compute_slot_weight(base_cand_w, sizing_mode, atr_val / max(ref_px, 1e-6), is_us)
         slot_budget = total_eq * cand_weight
-        raw_sh = slot_budget / (ref_px * (1.0 + buy_fee))
-        est_shares = int(raw_sh) if (is_us or odd_lot) else int(raw_sh // 1000) * 1000
+        est_shares = _fmt_shares(
+            _calc_buy_shares(
+                slot_budget,
+                ref_px,
+                buy_fee,
+                is_us=is_us,
+                odd_lot=odd_lot,
+                fractional=bool(state.get("fractional", is_us)),
+                available_cash=slot_budget * 2.0,
+            ),
+            is_us,
+        )
         sec_info = sector_map.get(sym, {})
         sec_name = sec_info.get("name", "強勢股") if isinstance(sec_info, dict) else "強勢股"
 
@@ -2093,15 +2483,24 @@ def manual_buy_position(
         mode = str(state.get("strategy_mode", "wave_compound"))
         chosen_sleeve = sleeve or ("BO_33" if (not is_us and mode == "tri_engine") else ("WAVE_75" if is_us else "WAVE_34"))
         default_w = 0.33 if is_us else (0.165 if mode in ("tri_engine", "dual_engine") else 0.33)
-        slot_w = float(weight_pct) / 100.0 if (weight_pct is not None and weight_pct > 0) else default_w
+        sizing_mode = str(state.get("sizing_mode") or ("equal" if is_us else "inv_atr_mild"))
+        auto_w = _compute_slot_weight(default_w, sizing_mode, atr_val / max(live_p, 1e-6), is_us)
+        slot_w = float(weight_pct) / 100.0 if (weight_pct is not None and weight_pct > 0) else auto_w
         slot_w = min(max(slot_w, 0.05), 0.50)
 
         slip = float(state["slippage_bps"]) / 10_000.0
         buy_fee = 0.001425 * float(state["fee_discount"])
         fill_p = live_p * (1.0 + slip)
         budget = min(total_eq * slot_w, float(state["cash"]))
-        raw_sh = budget / (fill_p * (1.0 + buy_fee))
-        shares = int(raw_sh) if (is_us or bool(state.get("odd_lot", True))) else int(raw_sh // 1000) * 1000
+        shares = _calc_buy_shares(
+            budget,
+            fill_p,
+            buy_fee,
+            is_us=is_us,
+            odd_lot=bool(state.get("odd_lot", True)),
+            fractional=bool(state.get("fractional", is_us)),
+            available_cash=float(state["cash"]),
+        )
         if shares <= 0:
             raise ValueError(f"可用現金不足以買進 {bare}（現金 {float(state['cash']):,.0f}，現價 {fill_p:.2f}）。")
 
@@ -2119,11 +2518,13 @@ def manual_buy_position(
                 "sleeve": chosen_sleeve,
                 "sector_code": f"MANUAL_{bare}",
                 "sector_name": "自主評估買進",
-                "shares": shares,
+                "shares": _fmt_shares(shares, is_us),
                 "entry_date": today_str,
                 "last_counted_date": today_str,
                 "entry_price": round(fill_p, 2),
                 "current_price": round(live_p, 2),
+                "prev_close_price": None,
+                "prev_close_date": None,
                 "entry_cost": round(cost, 2),
                 "entry_atr": round(atr_val, 2),
                 "trail_stop": init_stop,
@@ -2182,10 +2583,12 @@ def manual_close_position(symbol: str, market: str = "tw") -> dict:
     slip = float(state["slippage_bps"]) / 10_000.0
     sell_fee = 0.001425 * float(state["fee_discount"]) + float(state["tax_rate"])
     fill_p = live_p * (1.0 - slip)
-    shares = int(target["shares"])
+    shares = float(target["shares"])
     revenue = shares * fill_p * (1.0 - sell_fee)
     net_pnl = revenue - float(target["entry_cost"])
     ret_pct = (revenue / float(target["entry_cost"]) - 1.0) * 100.0 if float(target["entry_cost"]) > 0 else 0.0
+    is_us = mkt == "us"
+    today_str = _today_str()
 
     state["cash"] = float(state["cash"]) + revenue
     state["positions"] = remaining
@@ -2193,19 +2596,23 @@ def manual_close_position(symbol: str, market: str = "tw") -> dict:
         {
             "symbol": bare,
             "name": target.get("name", bare),
+            "sleeve": target.get("sleeve", "WAVE_75"),
             "entry_date": target["entry_date"],
-            "exit_date": _today_str(),
+            "exit_date": today_str,
             "entry_price": round(float(target["entry_price"]), 2),
             "exit_price": round(fill_p, 2),
-            "shares": shares,
+            "prev_snapshot_price": round(float(target.get("prev_close_price") or target["entry_price"]), 2) if target.get("entry_date") != today_str else None,
+            "entry_cost": round(float(target["entry_cost"]), 2),
+            "net_proceeds": round(revenue, 2),
+            "shares": _fmt_shares(shares, is_us),
             "hold_days": int(target.get("hold_days", 1)),
-            "net_pnl": round(net_pnl, 0),
+            "net_pnl": round(net_pnl, 2 if is_us else 0),
             "return_pct": round(ret_pct, 2),
             "exit_reason": "MANUAL_EXIT",
         }
     )
     _recompute_summary(state)
-    _sync_today_snapshot(state, _today_str())
+    _sync_today_snapshot(state, today_str)
     _sync_paper_journal_md(state)
     return save_paper_state(state, mkt)
 
@@ -2254,22 +2661,28 @@ def trigger_manual_ai_review(market: str = "tw", force: bool = True, launcher=No
         return save_paper_state(state, mkt)
 
 
-def _is_market_session_settled(market: str, target_date_str: str) -> bool:
-    """Check via benchmark quote (2330 for TW, SPY for US) whether target_date_str actually traded."""
+def _is_market_session_settled(market: str, target_date_str: str) -> Optional[bool]:
+    """Check via benchmark quote (2330 for TW, SPY for US) whether target_date_str actually traded.
+
+    Returns:
+      True  -> confirmed settled on target_date_str
+      False -> quote succeeded with an earlier date (genuine holiday / market closed)
+      None  -> network/DNS/feed failure (NEVER treat as holiday!)
+    """
     mkt = _norm_market(market)
     try:
         if mkt == "us":
             quotes = fetch_us_realtime_quotes(["SPY"])
             if not quotes or not quotes[0].timestamp:
-                return False
+                return None
             dt_taipei = datetime.strptime(quotes[0].timestamp[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=_TAIPEI_TZ)
             return dt_taipei.astimezone(_NY_TZ).strftime("%Y-%m-%d") == target_date_str
         quotes = fetch_realtime_quotes(["2330"])
         if not quotes or not quotes[0].timestamp:
-            return False
+            return None
         return quotes[0].timestamp[:10] == target_date_str
     except Exception:
-        return False
+        return None
 
 
 def run_scheduled_paper_tick(
@@ -2295,14 +2708,15 @@ def run_scheduled_paper_tick(
             target_dt = now_mkt.strftime("%Y-%m-%d")
 
             if info["should_run_post_close"]:
-                if checker(mkt, target_dt):
+                settled = checker(mkt, target_dt)
+                if settled is True:
                     updated = run_daily_cycle(mkt)
                     updated["last_auto_market_date"] = target_dt
                     updated["last_auto_run_at"] = _now_iso()
                     save_paper_state(updated, mkt)
                     actions[mkt] = f"ran_post_close:{target_dt}"
-                else:
-                    # Wait up to 90 min past trigger in case feed is slightly delayed; after that mark holiday/skip
+                elif settled is False:
+                    # Wait up to 90 min past trigger in case feed is slightly delayed; after that mark verified holiday/skip
                     trig_h, trig_m = cfg["trigger_hm"]
                     mins_past = (now_mkt.hour * 60 + now_mkt.minute) - (trig_h * 60 + trig_m)
                     if mins_past >= 90:
@@ -2311,6 +2725,8 @@ def run_scheduled_paper_tick(
                         actions[mkt] = f"skipped_holiday:{target_dt}"
                     else:
                         actions[mkt] = f"waiting_close_settle:{target_dt}"
+                else:
+                    actions[mkt] = f"network_unavailable:{target_dt}"
             elif info["is_market_open_now"] and state.get("positions"):
                 last_upd = state.get("last_updated")
                 stale = True
@@ -2328,3 +2744,853 @@ def run_scheduled_paper_tick(
             else:
                 actions[mkt] = "waiting_next_close"
     return actions
+
+
+def _build_replay_watchlist_for_day(
+    *,
+    is_us: bool,
+    mode: str,
+    sizing_mode: str,
+    odd_lot: bool,
+    fractional: bool,
+    feature_map: dict[str, pd.DataFrame],
+    ohlcv_slice: dict[str, pd.DataFrame],
+    name_map: dict[str, str],
+    sector_map: dict[str, dict],
+    held_syms: set[str],
+    latest_breadth: float,
+    bo_breadth_min: float,
+    total_eq: float,
+    buy_fee: float,
+    be_mult: float,
+) -> list[dict]:
+    """Build strictly causal next-day buy_watchlist using ONLY data <= current replay day."""
+    is_tri = (mode == "tri_engine") and (not is_us)
+    is_wave = mode in ("wave_compound", "dual_engine")
+    cands: list[tuple[float, dict]] = []
+
+    for sym, feats in feature_map.items():
+        if sym in held_syms or feats.empty or len(feats) < 40:
+            continue
+        last_r = feats.iloc[-1]
+        close_v = float(last_r["Close"])
+        atr_v = float(last_r["ATR"]) if pd.notna(last_r.get("ATR")) else 0.0
+        if close_v <= 0 or atr_v <= 0:
+            continue
+        atr_pct = atr_v / close_v
+        sec_info = sector_map.get(sym, {})
+        sec_code = sec_info.get("code", f"SINGLE_{sym}") if isinstance(sec_info, dict) else f"SINGLE_{sym}"
+        sec_name = sec_info.get("name", "強勢族群") if isinstance(sec_info, dict) else "強勢族群"
+
+        if is_tri:
+            # 1. Breakout B5+SOX (50% core, 3 slots)
+            if latest_breadth >= bo_breadth_min and passes_tw_breakout_b5_entry(last_r):
+                sc = score_tw_breakout_b5_candidate(last_r)
+                w = _compute_slot_weight(0.50 * 0.33, sizing_mode, atr_pct, False)
+                sh = _calc_buy_shares(total_eq * w, close_v, buy_fee, is_us=False, odd_lot=odd_lot, fractional=False, available_cash=total_eq)
+                if sh > 0:
+                    cands.append((
+                        sc + 1000.0,
+                        {
+                            "symbol": sym,
+                            "name": name_map.get(sym, sym),
+                            "sleeve": "BO_33",
+                            "sector_code": sec_code,
+                            "sector_name": sec_name,
+                            "last_close": round(close_v, 2),
+                            "atr": round(atr_v, 2),
+                            "atr_pct": round(atr_pct * 100.0, 2),
+                            "max_entry_price": round(close_v * 1.07, 2),
+                            "preset_stop_price": round(close_v - 2.2 * atr_v, 2),
+                            "catastrophe_stop_price": round(close_v - 3.0 * atr_v, 2),
+                            "preset_ratchet_price": round(close_v + 1.5 * atr_v, 2),
+                            "planned_weight_pct": round(w * 100.0, 1),
+                            "planned_shares": _fmt_shares(sh, False),
+                            "win_rate_pct": 0.0,
+                            "score": round(sc, 2),
+                        },
+                    ))
+                continue
+            # 2. MedQuant Bias45 ATR>=2.5% (50% core, 3 slots)
+            if latest_breadth >= 0.40 and passes_tw_medquant_entry(last_r) and atr_pct >= 0.025:
+                sc = score_tw_medquant_candidate(last_r)
+                w = _compute_slot_weight(0.50 * 0.33, sizing_mode, atr_pct, False)
+                sh = _calc_buy_shares(total_eq * w, close_v, buy_fee, is_us=False, odd_lot=odd_lot, fractional=False, available_cash=total_eq)
+                if sh > 0:
+                    cands.append((
+                        sc,
+                        {
+                            "symbol": sym,
+                            "name": name_map.get(sym, sym),
+                            "sleeve": "MED_33",
+                            "sector_code": sec_code,
+                            "sector_name": sec_name,
+                            "last_close": round(close_v, 2),
+                            "atr": round(atr_v, 2),
+                            "atr_pct": round(atr_pct * 100.0, 2),
+                            "max_entry_price": round(close_v * 1.095, 2),
+                            "preset_stop_price": round(close_v - 2.5 * atr_v, 2),
+                            "catastrophe_stop_price": round(close_v - 3.0 * atr_v, 2),
+                            "preset_ratchet_price": round(close_v + 1.0 * atr_v, 2),
+                            "planned_weight_pct": round(w * 100.0, 1),
+                            "planned_shares": _fmt_shares(sh, False),
+                            "win_rate_pct": 0.0,
+                            "score": round(sc, 2),
+                        },
+                    ))
+        elif is_wave and latest_breadth >= 0.40:
+            if not passes_wave_entry_gate(last_r, is_us=is_us):
+                continue
+            if is_us and atr_pct < 0.018:
+                continue
+            df_s = ohlcv_slice.get(sym)
+            poc_d = compute_causal_vpvr_poc(df_s) if (is_us and df_s is not None) else 0.0
+            sc = score_wave_candidate(last_r, is_us=is_us, vpvr_poc_dist=poc_d)
+            w = _compute_slot_weight(0.33, sizing_mode, atr_pct, is_us)
+            sh = _calc_buy_shares(total_eq * w, close_v, buy_fee, is_us=is_us, odd_lot=odd_lot, fractional=fractional, available_cash=total_eq)
+            if sh > 0:
+                cands.append((
+                    sc,
+                    {
+                        "symbol": sym,
+                        "name": name_map.get(sym, sym),
+                        "sleeve": "WAVE_75" if is_us else "WAVE_34",
+                        "sector_code": sec_code,
+                        "sector_name": sec_name,
+                        "last_close": round(close_v, 2),
+                        "atr": round(atr_v, 2),
+                        "atr_pct": round(atr_pct * 100.0, 2),
+                        "max_entry_price": round(close_v * (1.07 if is_us else 1.05), 2),
+                        "preset_stop_price": round(close_v - 2.2 * atr_v, 2),
+                        "catastrophe_stop_price": round(close_v - 3.0 * atr_v, 2),
+                        "preset_ratchet_price": round(close_v + be_mult * atr_v, 2),
+                        "planned_weight_pct": round(w * 100.0, 1),
+                        "planned_shares": _fmt_shares(sh, is_us),
+                        "win_rate_pct": 0.0,
+                        "score": round(sc, 2),
+                    },
+                ))
+
+    cands.sort(key=lambda x: x[0], reverse=True)
+    return [x[1] for x in cands[:12]]
+
+
+def reset_and_replay_from_date(
+    market: str = "tw",
+    start_date: str = "2026-12-11",
+    initial_capital: float = 100_000.0,
+    target_days: int = 10,
+    odd_lot: Optional[bool] = None,
+    fractional: Optional[bool] = None,
+    sizing_mode: Optional[str] = None,
+    strategy_mode: Optional[str] = None,
+    top_n: Optional[int] = None,
+    hot_sector_filter: bool = True,
+    ohlcv_override: Optional[dict[str, pd.DataFrame]] = None,
+    macro_override: Optional[dict[str, pd.DataFrame]] = None,
+    name_map_override: Optional[dict[str, str]] = None,
+    sector_map_override: Optional[dict[str, dict]] = None,
+    persist: bool = True,
+) -> dict:
+    """Reset paper account and causally replay day-by-day from `start_date` with ZERO lookahead.
+
+    On every trading date D_k (starting from D_0 <= start_date through latest completed market date):
+      - ALL stock OHLCV & macro series are truncated strictly to <= D_k before any feature/signal calc.
+      - Previous day's exits/entries & US TQQQ 65% sweep execute strictly at Open[D_k].
+      - End-of-day mark-to-market records exact conserved `stock_pnl_breakdown` into `daily_snapshots`.
+    """
+    mkt = _norm_market(market)
+    is_us = mkt == "us"
+    alloc = recommend_capital_allocation(mkt, initial_capital)
+    mode = str(strategy_mode or alloc["recommended_strategy_mode"])
+    s_mode = str(sizing_mode or alloc["recommended_sizing_mode"])
+    use_odd = bool(alloc["recommended_odd_lot"]) if odd_lot is None else bool(odd_lot)
+    use_frac = bool(alloc["recommended_fractional"]) if fractional is None else bool(fractional)
+    use_top_n = int(top_n or (180 if is_us else 200))
+
+    state = _default_state(mkt)
+    state.update(
+        {
+            "initialized": True,
+            "market": mkt,
+            "currency": "USD" if is_us else "NTD",
+            "initial_capital": float(initial_capital),
+            "cash": float(initial_capital),
+            "target_days": max(1, int(target_days)),
+            "odd_lot": use_odd,
+            "fractional": use_frac,
+            "sizing_mode": s_mode,
+            "allocation_profile": alloc,
+            "strategy_mode": mode,
+            "max_positions": 6 if mode in ("tri_engine", "dual_engine") else (3 if mode == "wave_compound" else 5),
+            "top_n": max(20, min(use_top_n, 180 if is_us else 220)),
+            "hot_sector_filter": bool(hot_sector_filter),
+            "started_at": f"{start_date} 14:00:00",
+            "replay_start_date": start_date,
+            "status": "ACTIVE",
+        }
+    )
+
+    # Load full universe & macro OHLCV ONCE, then slice strictly <= D_k on every loop step!
+    if ohlcv_override is not None:
+        full_ohlcv = {s: df.sort_index() for s, df in ohlcv_override.items() if not df.empty}
+        name_map = dict(name_map_override or {s: s for s in full_ohlcv})
+        sector_map = dict(sector_map_override or {})
+    else:
+        full_ohlcv, name_map, _, _ = _load_market_context(state)
+        sector_map = fetch_us_sector_map() if is_us else fetch_tw_sector_map()
+
+    if macro_override is not None:
+        full_macro = {k: df.sort_index() for k, df in macro_override.items() if not df.empty}
+    else:
+        macro_keys = ("QQQ", "TQQQ", "VIX", "VIX3M", "HYG", "LQD") if is_us else ("SOX",)
+        full_macro = fetch_macro_ohlcv(macro_keys)
+
+    # Build canonical sorted trading calendar from universe
+    date_counts: dict[pd.Timestamp, int] = {}
+    for df in full_ohlcv.values():
+        for dt in df.index:
+            ts = pd.Timestamp(dt).tz_localize(None)
+            date_counts[ts] = date_counts.get(ts, 0) + 1
+    min_cov = max(1, int(len(full_ohlcv) * 0.25))
+    all_dates = sorted(d for d, cnt in date_counts.items() if cnt >= min_cov)
+    if not all_dates:
+        _recompute_summary(state)
+        return save_paper_state(state, mkt) if persist else state
+
+    target_ts = pd.Timestamp(start_date)
+    pre_dates = [d for d in all_dates if d <= target_ts]
+    d0 = pre_dates[-1] if pre_dates else all_dates[0]
+    replay_dates = [d for d in all_dates if d >= d0]
+
+    fee_discount = float(state["fee_discount"])
+    tax_rate = float(state["tax_rate"])
+    slip = float(state["slippage_bps"]) / 10_000.0
+    buy_fee = 0.001425 * fee_discount
+    sell_fee = buy_fee + tax_rate
+    be_mult = _wave_be_atr(mkt)
+    is_tri_mode = (mode == "tri_engine") and (not is_us)
+    max_pos = int(state["max_positions"])
+    max_per_sector = int(state.get("max_per_sector", 2))
+
+    pending_exits: dict[str, str] = {}
+    prev_sox_sig: Optional[dict] = None
+    prev_us_sweep_sig: Optional[dict] = None
+    final_feature_map: dict[str, pd.DataFrame] = {}
+    final_ohlcv_slice: dict[str, pd.DataFrame] = {}
+    final_breadth = 0.5
+
+    for step_idx, d_ts in enumerate(replay_dates):
+        d_str = d_ts.strftime("%Y-%m-%d")
+        # STRICT CAUSAL SLICING: zero rows > d_ts exist anywhere in this iteration!
+        ohlcv_k = {s: df.loc[:d_ts] for s, df in full_ohlcv.items()}
+        ohlcv_k = {s: df for s, df in ohlcv_k.items() if len(df) >= 60}
+        macro_k_closes = {
+            k: df.loc[:d_ts, "Close"].astype(float)
+            for k, df in full_macro.items()
+            if not df.loc[:d_ts].empty and "Close" in df.columns
+        }
+        tqqq_df_k = full_macro.get("TQQQ").loc[:d_ts] if ("TQQQ" in full_macro and not full_macro["TQQQ"].empty) else None
+
+        # Pre-open rollover of prev_close_price from D_{k-1}
+        if step_idx > 0:
+            prev_d_str = replay_dates[step_idx - 1].strftime("%Y-%m-%d")
+            for pos in state["positions"]:
+                if str(pos.get("entry_date", "")) != d_str:
+                    pos["prev_close_price"] = round(float(pos.get("current_price") or pos["entry_price"]), 2)
+                    pos["prev_close_date"] = prev_d_str
+
+            # Step 1a: Execute pending exits queued at D_{k-1} Close at Open[D_k]
+            prev_plan = state.get("tomorrow_plan") or {}
+            preset_buys = prev_plan.get("buy_watchlist", []) if prev_plan.get("allow_new_entries") else []
+            prev_brd_val = float(prev_plan.get("market_breadth_pct") or 50.0) / 100.0
+            stock_cnt_pre = sum(1 for p in state["positions"] if p.get("sleeve") != "QQQ_SWEEP")
+            need_cash_for_stock = bool(preset_buys) and (stock_cnt_pre < max_pos) and prev_brd_val >= 0.40
+
+            surviving = []
+            for pos in state["positions"]:
+                sym = pos["symbol"]
+                is_sweep = pos.get("sleeve") == "QQQ_SWEEP"
+                ex_reason = pending_exits.pop(sym, None)
+                if is_sweep and ex_reason is None:
+                    if prev_us_sweep_sig is not None and not prev_us_sweep_sig.get("sweep_active"):
+                        ex_reason = "QQQ_SWEEP_MACRO_OFF"
+                    elif need_cash_for_stock:
+                        ex_reason = "QQQ_SWEEP_TO_STOCK"
+
+                if ex_reason is not None:
+                    if is_sweep and tqqq_df_k is not None and d_ts in tqqq_df_k.index:
+                        open_p = float(tqqq_df_k.loc[d_ts, "Open"])
+                    elif sym in ohlcv_k and d_ts in ohlcv_k[sym].index:
+                        open_p = float(ohlcv_k[sym].loc[d_ts, "Open"])
+                    else:
+                        open_p = float(pos.get("current_price") or pos["entry_price"])
+                    fill_p = open_p * (1.0 - slip)
+                    sh = float(pos["shares"])
+                    rev = sh * fill_p * (1.0 - sell_fee)
+                    net_pnl = rev - float(pos["entry_cost"])
+                    ret_pct = (rev / float(pos["entry_cost"]) - 1.0) * 100.0 if float(pos["entry_cost"]) > 0 else 0.0
+                    state["cash"] = float(state["cash"]) + rev
+                    state["trades"].append(
+                        {
+                            "symbol": sym,
+                            "name": pos.get("name", name_map.get(sym, sym)),
+                            "sleeve": pos.get("sleeve", "WAVE_75"),
+                            "entry_date": pos["entry_date"],
+                            "exit_date": d_str,
+                            "entry_price": round(float(pos["entry_price"]), 2),
+                            "exit_price": round(fill_p, 2),
+                            "prev_snapshot_price": round(float(pos.get("prev_close_price") or pos["entry_price"]), 2) if pos.get("entry_date") != d_str else None,
+                            "entry_cost": round(float(pos["entry_cost"]), 2),
+                            "net_proceeds": round(rev, 2),
+                            "shares": _fmt_shares(sh, is_us),
+                            "hold_days": int(pos.get("hold_days", 1)),
+                            "net_pnl": round(net_pnl, 2 if is_us else 0),
+                            "return_pct": round(ret_pct, 2),
+                            "exit_reason": ex_reason,
+                        }
+                    )
+                else:
+                    surviving.append(pos)
+            state["positions"] = surviving
+
+            # Step 1b: Execute D_{k-1}'s buy_watchlist at Open[D_k]
+            held_syms = {p["symbol"] for p in state["positions"]}
+            stock_pos_now = [p for p in state["positions"] if p.get("sleeve") != "QQQ_SWEEP"]
+            med_cnt = sum(1 for p in stock_pos_now if p.get("sleeve") in ("MED_50", "MED_33"))
+            bo_cnt = sum(1 for p in stock_pos_now if p.get("sleeve") == "BO_33")
+            wave_cnt = sum(1 for p in stock_pos_now if p.get("sleeve", "WAVE_75") not in ("MOM_25", "MED_50", "MED_33", "BO_33"))
+            wave_cap = 0 if is_tri_mode else max_pos
+            held_sec: dict[str, int] = {}
+            for p in stock_pos_now:
+                sc = p.get("sector_code", f"SINGLE_{p['symbol']}")
+                held_sec[sc] = held_sec.get(sc, 0) + 1
+
+            # Mark-to-open equity strictly at Open[D_k] for position sizing
+            open_pos_val = 0.0
+            for p in state["positions"]:
+                s_p = p["symbol"]
+                if p.get("sleeve") == "QQQ_SWEEP" and tqqq_df_k is not None and d_ts in tqqq_df_k.index:
+                    op_v = float(tqqq_df_k.loc[d_ts, "Open"])
+                elif s_p in ohlcv_k and d_ts in ohlcv_k[s_p].index:
+                    op_v = float(ohlcv_k[s_p].loc[d_ts, "Open"])
+                else:
+                    op_v = float(p.get("current_price") or p["entry_price"])
+                open_pos_val += float(p["shares"]) * op_v
+            eq_open = float(state["cash"]) + open_pos_val
+
+            prev_bo_bmin = 0.45 if (prev_sox_sig and prev_sox_sig.get("early_b5_active")) else 0.55
+            if preset_buys and len(stock_pos_now) < max_pos and prev_brd_val >= 0.40:
+                stock_live = len(stock_pos_now)
+                for item in preset_buys:
+                    if stock_live >= max_pos:
+                        break
+                    sym = item["symbol"]
+                    slv = str(item.get("sleeve", "WAVE_75"))
+                    if sym in held_syms or sym not in ohlcv_k or d_ts not in ohlcv_k[sym].index:
+                        continue
+                    if slv in ("MED_50", "MED_33") and (med_cnt >= 3 or prev_brd_val < 0.40):
+                        continue
+                    if slv == "BO_33" and (bo_cnt >= 3 or prev_brd_val < prev_bo_bmin):
+                        continue
+                    if slv not in ("MED_50", "MED_33", "BO_33") and wave_cnt >= wave_cap:
+                        continue
+                    sec_code = str(item.get("sector_code") or f"SINGLE_{sym}")
+                    if slv not in ("MED_50", "MED_33", "BO_33") and held_sec.get(sec_code, 0) >= max_per_sector:
+                        continue
+                    open_p = float(ohlcv_k[sym].loc[d_ts, "Open"])
+                    if not np.isfinite(open_p) or open_p <= 0 or open_p > float(item["max_entry_price"]):
+                        continue
+                    fill_p = open_p * (1.0 + slip)
+                    atr_v = float(item["atr"])
+                    atr_pct = atr_v / max(open_p, 1e-6)
+                    base_w = 0.50 * 0.33 if slv in ("MED_50", "MED_33", "BO_33") else 0.33
+                    slot_w = _compute_slot_weight(base_w, s_mode, atr_pct, is_us)
+                    budget = min(eq_open * slot_w, float(state["cash"]))
+                    sh = _calc_buy_shares(
+                        budget,
+                        fill_p,
+                        buy_fee,
+                        is_us=is_us,
+                        odd_lot=use_odd,
+                        fractional=use_frac,
+                        available_cash=float(state["cash"]),
+                    )
+                    if sh <= 0:
+                        continue
+                    cost = sh * fill_p * (1.0 + buy_fee)
+                    if cost > float(state["cash"]):
+                        continue
+                    state["cash"] = float(state["cash"]) - cost
+                    init_stop = round(fill_p - (2.5 if slv in ("MED_50", "MED_33") else 2.2) * atr_v, 2)
+                    cat_stop = round(fill_p - 3.0 * atr_v, 2)
+                    state["positions"].append(
+                        {
+                            "symbol": sym,
+                            "name": item.get("name", name_map.get(sym, sym)),
+                            "sleeve": slv,
+                            "sector_code": sec_code,
+                            "sector_name": item.get("sector_name", "強勢族群"),
+                            "shares": _fmt_shares(sh, is_us),
+                            "entry_date": d_str,
+                            "last_counted_date": d_str,
+                            "entry_price": round(fill_p, 2),
+                            "current_price": round(open_p, 2),
+                            "prev_close_price": None,
+                            "prev_close_date": None,
+                            "entry_cost": round(cost, 2),
+                            "entry_atr": round(atr_v, 2),
+                            "latest_atr": round(atr_v, 2),
+                            "trail_stop": init_stop,
+                            "catastrophe_stop": cat_stop,
+                            "max_price_seen": round(open_p, 2),
+                            "hold_days": 0,
+                            "quote_time": d_str,
+                            "stop_history": [
+                                {
+                                    "time": f"{d_str} 09:00:00",
+                                    "old_stop": init_stop,
+                                    "new_stop": init_stop,
+                                    "reason": f"嚴格因果開盤進場（{_sleeve_label_zh(slv)} · 權重 {slot_w*100:.1f}%）",
+                                }
+                            ],
+                        }
+                    )
+                    held_syms.add(sym)
+                    stock_live += 1
+                    if slv in ("MED_50", "MED_33"):
+                        med_cnt += 1
+                    elif slv == "BO_33":
+                        bo_cnt += 1
+                    else:
+                        wave_cnt += 1
+                        held_sec[sec_code] = held_sec.get(sec_code, 0) + 1
+
+            # Step 1c: US-X2 Clean-Trend TQQQ 65% Idle-Cash Sweep at Open[D_k]
+            if (
+                is_us
+                and mode == "wave_compound"
+                and prev_us_sweep_sig
+                and prev_us_sweep_sig.get("sweep_active")
+                and tqqq_df_k is not None
+                and d_ts in tqqq_df_k.index
+                and not any(p.get("sleeve") == "QQQ_SWEEP" for p in state["positions"])
+                and float(state["cash"]) > eq_open * 0.12
+            ):
+                etf_open = float(tqqq_df_k.loc[d_ts, "Open"])
+                if np.isfinite(etf_open) and etf_open > 0:
+                    fill_q = etf_open * (1.0 + slip)
+                    sweep_frac = float(prev_us_sweep_sig.get("sweep_frac_pct", 65.0)) / 100.0
+                    q_sh = _calc_buy_shares(
+                        float(state["cash"]) * sweep_frac,
+                        fill_q,
+                        buy_fee,
+                        is_us=True,
+                        odd_lot=True,
+                        fractional=use_frac,
+                        available_cash=float(state["cash"]),
+                    )
+                    if q_sh > 0:
+                        q_cost = q_sh * fill_q * (1.0 + buy_fee)
+                        if q_cost <= float(state["cash"]):
+                            state["cash"] = float(state["cash"]) - q_cost
+                            state["positions"].append(
+                                {
+                                    "symbol": "TQQQ",
+                                    "name": "ProShares TQQQ (宏觀閒置停泊)",
+                                    "sleeve": "QQQ_SWEEP",
+                                    "sector_code": "ETF",
+                                    "sector_name": "宏觀ETF停泊",
+                                    "shares": _fmt_shares(q_sh, True),
+                                    "entry_date": d_str,
+                                    "last_counted_date": d_str,
+                                    "entry_price": round(fill_q, 2),
+                                    "current_price": round(etf_open, 2),
+                                    "prev_close_price": None,
+                                    "prev_close_date": None,
+                                    "entry_cost": round(q_cost, 2),
+                                    "entry_atr": round(etf_open * 0.03, 2),
+                                    "trail_stop": 0.0,
+                                    "catastrophe_stop": 0.0,
+                                    "max_price_seen": round(etf_open, 2),
+                                    "hold_days": 0,
+                                    "quote_time": d_str,
+                                    "stop_history": [
+                                        {
+                                            "time": f"{d_str} 09:30:00",
+                                            "old_stop": 0.0,
+                                            "new_stop": 0.0,
+                                            "reason": f"Clean-Trend 綠燈啟動：閒置現金 {sweep_frac*100:.0f}% 泊入 TQQQ",
+                                        }
+                                    ],
+                                }
+                            )
+
+        # Step 2: Compute strictly causal EOD features on ohlcv_k (<= D_k)
+        mkt_brd = compute_universe_breadth(ohlcv_k)
+        latest_brd = float(mkt_brd.iloc[-1]) if not mkt_brd.empty else 0.5
+        sec_ranks = compute_causal_sector_ranks(ohlcv_k, sector_map)
+        ret60_ranks = compute_causal_ret60_ranks(ohlcv_k)
+        pit_masks = compute_pit_top100_mask(ohlcv_k, top_k=min(100, len(ohlcv_k)))
+        has_chips = (
+            False
+            if is_us
+            else sum(1 for df in ohlcv_k.values() if "Trust_Net" in df.columns and df["Trust_Net"].tail(20).abs().sum() > 0)
+            >= max(5, len(ohlcv_k) // 5)
+        )
+        use_hot = bool(state.get("hot_sector_filter", True)) and bool(sec_ranks)
+        trust_active = use_hot and has_chips and (not is_us)
+        atr_min = 0.018 if is_us else 0.022
+        feat_k = {
+            s: compute_horizon_features(
+                df,
+                market_breadth=mkt_brd,
+                sector_rank=sec_ranks.get(s),
+                ret60_rank=ret60_ranks.get(s),
+                pit_top100=pit_masks.get(s),
+                require_hot_sector_vol=use_hot,
+                require_trust_acc=trust_active,
+                atr_pct_min=atr_min,
+            )
+            for s, df in ohlcv_k.items()
+        }
+        state["latest_breadth_pct"] = round(latest_brd * 100.0, 1)
+
+        # Mark open positions to Close[D_k] & evaluate EOD exits for D_{k+1} Open
+        for pos in state["positions"]:
+            sym = pos["symbol"]
+            is_sweep = pos.get("sleeve") == "QQQ_SWEEP"
+            if is_sweep:
+                if tqqq_df_k is not None and d_ts in tqqq_df_k.index:
+                    cp = float(tqqq_df_k.loc[d_ts, "Close"])
+                    pos["current_price"] = round(cp, 2)
+                    pos["max_price_seen"] = round(max(float(pos.get("max_price_seen", cp)), cp), 2)
+                pos["hold_days"] = int(pos.get("hold_days", 0)) + 1
+                pos["last_counted_date"] = d_str
+                continue
+
+            feats = feat_k.get(sym)
+            if feats is not None and not feats.empty:
+                lr = feats.iloc[-1]
+                cp = float(lr["Close"])
+                lp = float(lr["Low"]) if pd.notna(lr.get("Low")) else cp
+                ca = float(lr["ATR"]) if (pd.notna(lr.get("ATR")) and float(lr["ATR"]) > 0) else float(pos["entry_atr"])
+                e20 = float(lr["EMA_20"]) if pd.notna(lr.get("EMA_20")) else None
+            elif sym in ohlcv_k and not ohlcv_k[sym].empty:
+                cp = float(ohlcv_k[sym].iloc[-1]["Close"])
+                lp = float(ohlcv_k[sym].iloc[-1]["Low"])
+                ca = float(pos["entry_atr"])
+                e20 = None
+            else:
+                cp = float(pos.get("current_price") or pos["entry_price"])
+                lp = cp
+                ca = float(pos["entry_atr"])
+                e20 = None
+
+            pos["current_price"] = round(cp, 2)
+            pos["max_price_seen"] = round(max(float(pos.get("max_price_seen", pos["entry_price"])), cp), 2)
+            pos["latest_atr"] = round(ca, 2)
+            if e20 is not None:
+                pos["latest_ema20"] = round(e20, 2)
+            pos["hold_days"] = int(pos.get("hold_days", 0)) + 1
+            pos["last_counted_date"] = d_str
+            pos["quote_time"] = d_str
+
+            ep = float(pos["entry_price"])
+            ea = float(pos["entry_atr"])
+            cat = float(pos.get("catastrophe_stop", ep - 3.0 * ea))
+            slv = str(pos.get("sleeve", "WAVE_75"))
+            ex_next: Optional[str] = None
+            if slv in ("MED_50", "MED_33"):
+                if (cp - ep) >= 1.0 * ea:
+                    pos["trail_stop"] = max(float(pos["trail_stop"]), round(ep * (1.0 + buy_fee + sell_fee + 0.002), 2))
+                pos["trail_stop"] = max(float(pos["trail_stop"]), round(float(pos["max_price_seen"]) - 2.5 * ca, 2))
+                if lp <= cat:
+                    ex_next = "CATASTROPHE_STOP_3ATR"
+                elif latest_brd < 0.40:
+                    ex_next = "MED_BREADTH_40"
+                elif cp < float(pos["trail_stop"]):
+                    ex_next = "MED_25ATR_TRAIL"
+                elif pos["hold_days"] >= 28:
+                    ex_next = "MED_TIME_EXIT"
+            elif slv == "BO_33":
+                gain_atr = (float(pos["max_price_seen"]) - ep) / max(ea, 1e-6)
+                if (cp - ep) >= 1.5 * ea:
+                    pos["trail_stop"] = max(float(pos["trail_stop"]), round(ep * (1.0 + buy_fee + sell_fee + 0.002), 2))
+                if gain_atr >= 2.5:
+                    pos["trail_stop"] = max(float(pos["trail_stop"]), round(float(pos["max_price_seen"]) - 3.0 * ca, 2))
+                veto = (e20 is not None) and (gain_atr >= 2.0) and (cp >= e20)
+                if lp <= cat:
+                    ex_next = "CATASTROPHE_STOP_3ATR"
+                elif latest_brd < 0.40:
+                    ex_next = "BO_BREADTH_40"
+                elif cp < float(pos["trail_stop"]) and not veto:
+                    ex_next = "BO_3ATR_TRAIL"
+                elif pos["hold_days"] >= 60:
+                    ex_next = "TIME_EXIT"
+            else:
+                bm, tm, au = compute_wave_trail_params(is_us=is_us, entry_price=ep, entry_atr=ea, cur_atr=ca, max_price=float(pos["max_price_seen"]), breadth=latest_brd)
+                if (cp - ep) >= bm * ea:
+                    pos["trail_stop"] = max(float(pos["trail_stop"]), round(ep * (1.0 + buy_fee + sell_fee + 0.002), 2))
+                if (float(pos["max_price_seen"]) - ep) >= 2.0 * ea:
+                    pos["trail_stop"] = max(float(pos["trail_stop"]), round(float(pos["max_price_seen"]) - tm * au, 2))
+                veto = should_veto_wave_stop_by_ema20(is_us=is_us, entry_price=ep, entry_atr=ea, max_price=float(pos["max_price_seen"]), close_price=cp, ema20=e20)
+                mh = compute_wave_max_hold_days(is_us=is_us, entry_price=ep, close_price=cp, ema20=e20)
+                if lp <= cat:
+                    ex_next = "CATASTROPHE_STOP_3ATR"
+                elif cp < float(pos["trail_stop"]) and not veto:
+                    ex_next = "CHANDELIER_WAVE"
+                elif pos["hold_days"] >= mh:
+                    ex_next = "TIME_EXIT"
+            if ex_next is not None:
+                pending_exits[sym] = ex_next
+
+        # Step 3: Record D_k's exact snapshot with conserved per-stock daily PnL attribution
+        snaps = state["daily_snapshots"]
+        prev_eq = float(snaps[-1]["equity"]) if snaps else float(state["initial_capital"])
+        _recompute_summary(state, as_of_date=d_str)
+        cur_exact_eq = float(state["cash"]) + sum(
+            float(p["shares"]) * float(p.get("current_price") or p["entry_price"]) for p in state["positions"]
+        )
+        breakdown, tot_daily_pnl, eq_delta, acc_gap = _build_daily_stock_pnl_breakdown(state, d_str, prev_eq, cur_exact_eq)
+        state["today_stock_pnl"] = breakdown
+        daily_ret = (cur_exact_eq / prev_eq - 1.0) * 100.0 if prev_eq > 0 else 0.0
+        snap_entry = {
+            "date": d_str,
+            "timestamp": f"{d_str} 14:00:00" if not is_us else f"{d_str} 16:20:00",
+            "equity": state["summary"]["equity"],
+            "cash": state["summary"]["cash"],
+            "invested_value": state["summary"]["invested_value"],
+            "prev_equity": round(prev_eq, 2),
+            "daily_pnl": tot_daily_pnl,
+            "equity_delta": eq_delta,
+            "accounting_gap": acc_gap,
+            "daily_return_pct": round(daily_ret, 2),
+            "cum_return_pct": state["summary"]["cum_return_pct"],
+            "breadth_pct": state["latest_breadth_pct"],
+            "open_count": len(state["positions"]),
+            "holdings": _snapshot_holdings(state),
+            "closed_trades": _snapshot_closed_trades(state, d_str),
+            "stock_pnl_breakdown": breakdown,
+        }
+        snaps.append(snap_entry)
+        state["day_count"] = len(snaps)
+
+        # Step 4: Causal EOD scan (strictly <= D_k) for D_{k+1} Open
+        sox_sig_k = get_latest_tw_sox_signal(macro_closes=macro_k_closes) if is_tri_mode else None
+        bo_bmin_k = 0.45 if (sox_sig_k and sox_sig_k.get("early_b5_active")) else 0.55
+        us_sweep_k = (
+            get_latest_us_macro_sweep_status(latest_brd, macro_closes=macro_k_closes)
+            if (is_us and mode == "wave_compound")
+            else None
+        )
+        prev_sox_sig = sox_sig_k
+        prev_us_sweep_sig = us_sweep_k
+
+        watchlist_k = _build_replay_watchlist_for_day(
+            is_us=is_us,
+            mode=mode,
+            sizing_mode=s_mode,
+            odd_lot=use_odd,
+            fractional=use_frac,
+            feature_map=feat_k,
+            ohlcv_slice=ohlcv_k,
+            name_map=name_map,
+            sector_map=sector_map,
+            held_syms={p["symbol"] for p in state["positions"]},
+            latest_breadth=latest_brd,
+            bo_breadth_min=bo_bmin_k,
+            total_eq=cur_exact_eq,
+            buy_fee=buy_fee,
+            be_mult=be_mult,
+        )
+        state["tomorrow_plan"] = {
+            "analysis_close_date": d_str,
+            "generated_at": _now_iso(),
+            "market_breadth_pct": state["latest_breadth_pct"],
+            "allow_new_entries": latest_brd >= 0.40 or bool(watchlist_k),
+            "bear_defense_active": use_hot and (latest_brd < 0.55),
+            "trust_filter_active": trust_active,
+            "sox_lead_signal": sox_sig_k,
+            "us_macro_sweep": us_sweep_k,
+            "buy_watchlist": watchlist_k,
+            "recommended_candidates": [],
+            "exit_watch_rules": [],
+        }
+        final_feature_map = feat_k
+        final_ohlcv_slice = ohlcv_k
+        final_breadth = latest_brd
+
+    # Finalize exit_watch_rules, recommended_candidates, LW risk, and journal on latest trading date
+    last_d_str = replay_dates[-1].strftime("%Y-%m-%d")
+    _recompute_summary(state, as_of_date=last_d_str)
+    eq_final = max(float(state["summary"]["equity"]), 1.0)
+    pos_syms = [p["symbol"] for p in state["positions"]]
+    pos_weights = [(float(p["shares"]) * float(p.get("current_price", p["entry_price"]))) / eq_final for p in state["positions"]]
+    state["summary"]["lw_risk"] = compute_lw_portfolio_risk_metrics(final_ohlcv_slice, pos_syms, pos_weights)
+
+    final_plan = state["tomorrow_plan"]
+    final_bo_bmin = 0.45 if (prev_sox_sig and prev_sox_sig.get("early_b5_active")) else 0.55
+    final_plan["recommended_candidates"] = _build_recommended_candidates(
+        feature_map=final_feature_map,
+        live_map={},
+        name_map=name_map,
+        sector_map=sector_map,
+        held_syms={p["symbol"] for p in state["positions"]},
+        latest_breadth=final_breadth,
+        total_eq=eq_final,
+        state=state,
+        bo_breadth_min=final_bo_bmin,
+        limit=8,
+    )
+    final_plan["exit_watch_rules"] = [
+        _build_exit_rules_for_position(
+            pos,
+            final_feature_map[pos["symbol"]].iloc[-1] if (pos["symbol"] in final_feature_map and not final_feature_map[pos["symbol"]].empty) else None,
+            state,
+        )
+        for pos in state["positions"]
+    ]
+    state["optimization_log"].append(_generate_optimization_diagnosis(state, final_breadth))
+    state["last_auto_market_date"] = last_d_str
+    state["status"] = "COMPLETED_10D" if state["day_count"] >= int(state["target_days"]) else "ACTIVE"
+
+    if persist:
+        save_paper_state(state, mkt)
+        try:
+            for s_entry in state["daily_snapshots"]:
+                (DAILY_DIR / f"{s_entry['date']}_{mkt}.json").write_text(
+                    json.dumps(s_entry, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+            _sync_paper_journal_md(state)
+        except Exception:
+            pass
+    return state
+
+
+def backfill_missing_position_snapshots(market: str = "tw") -> dict:
+    """Backfill missed daily snapshots & per-stock daily PnL for existing open positions using actual market closes.
+
+    Does NOT alter positions, share counts, or entry costs; only reconstructs missing daily mark-to-market
+    snapshots when the scheduler was offline/disconnected and refreshes live quotes for today.
+    """
+    mkt = _norm_market(market)
+    is_us = mkt == "us"
+    with _PAPER_LOCK:
+        state = load_paper_state(mkt)
+        positions = state.get("positions", [])
+        if not state.get("initialized") or not positions:
+            return state
+
+        snaps = state.setdefault("daily_snapshots", [])
+        last_snap_date = str(snaps[-1]["date"]) if snaps else ""
+        earliest_entry = min(str(p.get("entry_date", "9999-12-31")) for p in positions)
+        start_from = min(earliest_entry, last_snap_date) if last_snap_date else earliest_entry
+
+        # Fetch fresh 1y OHLCV for every held symbol
+        hist_map: dict[str, pd.DataFrame] = {}
+        all_dates_set: set[pd.Timestamp] = set()
+        for pos in positions:
+            sym = pos["symbol"]
+            df = (
+                fetch_us_stock_history(sym, years=1, cache_ttl_seconds=60)
+                if is_us
+                else fetch_stock_history(sym, years=1, include_chips=False, cache_ttl_seconds=60)
+            )
+            if not df.empty:
+                df = df.sort_index()
+                hist_map[sym] = df
+                for dt in df.index:
+                    ts = pd.Timestamp(dt).tz_localize(None)
+                    if ts.strftime("%Y-%m-%d") >= earliest_entry:
+                        all_dates_set.add(ts)
+
+        # Keep pre-entry snapshots intact, rebuild snapshots from earliest_entry onward cleanly
+        base_snaps = [s for s in snaps if str(s.get("date", "")) < earliest_entry]
+        # Track last known mark price for each position as we walk forward day by day
+        last_mark: dict[str, float] = {}
+        # Initialize last_mark from last base_snap holdings if any existed before earliest_entry
+        if base_snaps:
+            for h in base_snaps[-1].get("holdings", []) or []:
+                last_mark[str(h["symbol"])] = float(h["current_price"])
+
+        rebuilt_snaps = list(base_snaps)
+        for d_ts in sorted(all_dates_set):
+            d_str = d_ts.strftime("%Y-%m-%d")
+            prev_eq = float(rebuilt_snaps[-1]["equity"]) if rebuilt_snaps else float(state["initial_capital"])
+            # Update prices for positions already open on or before d_str
+            active_on_day = [p for p in positions if str(p.get("entry_date", "")) <= d_str]
+            for pos in active_on_day:
+                sym = pos["symbol"]
+                entry_dt = str(pos.get("entry_date", ""))
+                if entry_dt < d_str:
+                    pos["prev_close_price"] = round(float(last_mark.get(sym, pos["entry_price"])), 2)
+                    pos["prev_close_date"] = rebuilt_snaps[-1]["date"] if rebuilt_snaps else entry_dt
+                else:
+                    pos["prev_close_price"] = None
+                    pos["prev_close_date"] = None
+                df = hist_map.get(sym)
+                if df is not None and d_ts in df.index:
+                    cp = float(df.loc[d_ts, "Close"])
+                    pos["current_price"] = round(cp, 2)
+                    pos["max_price_seen"] = round(max(float(pos.get("max_price_seen", pos["entry_price"])), cp), 2)
+                    last_mark[sym] = cp
+                elif sym in last_mark:
+                    pos["current_price"] = round(last_mark[sym], 2)
+                else:
+                    last_mark[sym] = float(pos.get("current_price") or pos["entry_price"])
+
+            # Compute exact equity & breakdown for d_str (preserving actual cash if all positions entered <= d_str)
+            # Note: if some positions were entered AFTER d_str, add back their entry_cost to cash on d_str!
+            future_cost = sum(float(p["entry_cost"]) for p in positions if str(p.get("entry_date", "")) > d_str)
+            day_cash = float(state["cash"]) + future_cost
+            day_invested = sum(float(p["shares"]) * float(p.get("current_price") or p["entry_price"]) for p in active_on_day)
+            day_eq = day_cash + day_invested
+
+            # Temporarily compute breakdown on active_on_day
+            tmp_state = dict(state)
+            tmp_state["positions"] = active_on_day
+            tmp_state["cash"] = day_cash
+            tmp_state["daily_snapshots"] = rebuilt_snaps
+            _recompute_summary(tmp_state, as_of_date=d_str)
+            breakdown, tot_pnl, eq_delta, acc_gap = _build_daily_stock_pnl_breakdown(tmp_state, d_str, prev_eq, day_eq)
+            nd = 2 if is_us else 0
+            daily_ret = (day_eq / prev_eq - 1.0) * 100.0 if prev_eq > 0 else 0.0
+            cum_ret = (day_eq / float(state["initial_capital"]) - 1.0) * 100.0 if float(state["initial_capital"]) > 0 else 0.0
+            snap_entry = {
+                "date": d_str,
+                "timestamp": f"{d_str} 14:00:00" if not is_us else f"{d_str} 16:20:00",
+                "equity": round(day_eq, nd),
+                "cash": round(day_cash, nd),
+                "invested_value": round(day_invested, nd),
+                "prev_equity": round(prev_eq, 2),
+                "daily_pnl": tot_pnl,
+                "equity_delta": eq_delta,
+                "accounting_gap": acc_gap,
+                "daily_return_pct": round(daily_ret, 2),
+                "cum_return_pct": round(cum_ret, 2),
+                "breadth_pct": state.get("latest_breadth_pct"),
+                "open_count": len(active_on_day),
+                "holdings": _snapshot_holdings(tmp_state),
+                "closed_trades": _snapshot_closed_trades(state, d_str),
+                "stock_pnl_breakdown": breakdown,
+            }
+            rebuilt_snaps.append(snap_entry)
+
+        state["daily_snapshots"] = rebuilt_snaps
+        state["day_count"] = len(rebuilt_snaps)
+        if rebuilt_snaps:
+            state["today_stock_pnl"] = rebuilt_snaps[-1].get("stock_pnl_breakdown", [])
+            state["last_auto_market_date"] = rebuilt_snaps[-1]["date"]
+            state["last_auto_run_at"] = _now_iso()
+        _recompute_summary(state, as_of_date=rebuilt_snaps[-1]["date"] if rebuilt_snaps else _today_str())
+        save_paper_state(state, mkt)
+        try:
+            for s_entry in rebuilt_snaps:
+                (DAILY_DIR / f"{s_entry['date']}_{mkt}.json").write_text(
+                    json.dumps(s_entry, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+            _sync_paper_journal_md(state)
+        except Exception:
+            pass
+        return state

@@ -629,12 +629,56 @@ export interface PaperStopHistoryItem {
   reason: string;
 }
 
+export type PaperSizingMode = 'inv_atr_mild' | 'equal';
+
+export interface PaperAllocationProfile {
+  market: MarketScope;
+  initial_capital: number;
+  recommended_strategy_mode: 'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short';
+  recommended_sizing_mode: PaperSizingMode;
+  recommended_odd_lot: boolean;
+  recommended_fractional: boolean;
+  recommended_max_positions: number;
+  base_slot_weight_pct: number;
+  est_slot_amount: number;
+  slot_amount_range: [number, number];
+  tqqq_sweep_pct: number;
+  headline: string;
+  rationale: string;
+  backtest_badge: string;
+}
+
+export interface PaperStockDailyPnl {
+  symbol: string;
+  name: string;
+  sleeve: string;
+  sleeve_label: string;
+  status: 'HOLD' | 'NEW_BUY' | 'CLOSED';
+  shares: number;
+  entry_price: number;
+  prev_price: number;
+  price: number;
+  market_value: number;
+  weight_pct: number;
+  today_pnl: number;
+  today_return_pct: number;
+  contribution_pct: number;
+  unrealized_pnl: number;
+  unrealized_pct: number;
+  realized_pnl?: number | null;
+  realized_pct?: number | null;
+  exit_reason?: string;
+  stop_distance_pct: number;
+}
+
 export interface PaperPosition {
   symbol: string;
   name: string;
+  sleeve?: string;
   shares: number;
   entry_date: string;
   entry_price: number;
+  prev_close_price?: number | null;
   current_price: number;
   entry_cost: number;
   entry_atr: number;
@@ -643,6 +687,10 @@ export interface PaperPosition {
   hold_days: number;
   quote_time?: string;
   market_value?: number;
+  weight_pct?: number;
+  today_pnl?: number;
+  today_return_pct?: number;
+  contribution_pct?: number;
   unrealized_pnl?: number;
   unrealized_pct?: number;
   stop_distance_pct?: number;
@@ -694,12 +742,17 @@ export interface PaperSnapshot {
   equity: number;
   cash: number;
   invested_value: number;
+  prev_equity?: number;
+  daily_pnl?: number;
+  equity_delta?: number;
+  accounting_gap?: number;
   daily_return_pct: number;
   cum_return_pct: number;
   breadth_pct: number | null;
   open_count: number;
   holdings?: PaperSnapshotHolding[];
   closed_trades?: PaperSnapshotClosedTrade[];
+  stock_pnl_breakdown?: PaperStockDailyPnl[];
 }
 
 export interface PaperOptimizationNote {
@@ -830,6 +883,10 @@ export interface PaperTradingState {
   cash: number;
   target_days: number;
   odd_lot: boolean;
+  fractional?: boolean;
+  sizing_mode?: PaperSizingMode;
+  allocation_profile?: PaperAllocationProfile;
+  replay_start_date?: string | null;
   max_positions: number;
   top_n: number;
   hot_sector_filter?: boolean;
@@ -841,6 +898,7 @@ export interface PaperTradingState {
   positions: PaperPosition[];
   trades: PaperTrade[];
   daily_snapshots: PaperSnapshot[];
+  today_stock_pnl?: PaperStockDailyPnl[];
   optimization_log: PaperOptimizationNote[];
   tomorrow_plan?: PaperTomorrowPlan;
   summary?: {
@@ -849,6 +907,7 @@ export interface PaperTradingState {
     invested_value: number;
     realized_pnl: number;
     unrealized_pnl: number;
+    daily_pnl?: number;
     cum_return_pct: number;
     daily_return_pct: number;
     win_rate_pct: number;
@@ -937,14 +996,33 @@ export async function fetchPaperState(refresh = false, market: MarketScope = 'tw
   return res.json();
 }
 
+export async function fetchPaperAllocationAdvice(
+  market: MarketScope,
+  capital: number,
+): Promise<PaperAllocationProfile | null> {
+  try {
+    const res = await fetch(
+      `${QUANT_API_BASE}/api/paper/recommend-allocation?market=${market}&capital=${encodeURIComponent(String(capital))}`,
+      { cache: 'no-store' },
+    );
+    if (!res.ok) return null;
+    return res.json();
+  } catch {
+    return null;
+  }
+}
+
 export async function startPaperChallenge(params: {
   initial_capital: number;
   target_days: number;
   odd_lot: boolean;
+  fractional?: boolean;
+  sizing_mode?: PaperSizingMode;
   top_n: number;
   hot_sector_filter?: boolean;
   strategy_mode?: 'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short';
   market?: MarketScope;
+  start_date?: string | null;
 }): Promise<PaperTradingState> {
   const res = await fetch(`${QUANT_API_BASE}/api/paper/start`, {
     method: 'POST',

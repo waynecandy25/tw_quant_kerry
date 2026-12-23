@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-19",
+  "timestamp": "2026-12-19 05:45:28",
+  "equity": 9996.75,
+  "cash": 3500.0,
+  "invested_value": 6496.75,
+  "prev_equity": 10000.0,
+  "daily_pnl": -3.25,
+  "equity_delta": -3.25,
+  "accounting_gap": 0.0018,
+  "daily_return_pct": -0.03,
+  "cum_return_pct": -0.03,
+  "breadth_pct": 46.6,
+  "open_count": 1,
+  "holdings": [
+    {
+      "symbol": "TQQQ",
+      "name": "ProShares TQQQ (宏觀閒置停泊)",
+      "shares": 120.5782,
+      "entry_price": 53.91,
+      "current_price": 53.88,
+      "return_pct": -0.05
+    }
+  ],
+  "closed_trades": [],
+  "stock_pnl_breakdown": [
+    {
+      "symbol": "TQQQ",
+      "name": "ProShares TQQQ (宏觀閒置停泊)",
+      "sleeve": "QQQ_SWEEP",
+      "sleeve_label": "TQQQ 閒置停泊",
+      "status": "NEW_BUY",
+      "shares": 120.5782,
+      "entry_price": 53.91,
+      "prev_price": 53.91,
+      "price": 53.88,
+      "market_value": 6496.75,
+      "weight_pct": 65.0,
+      "today_pnl": -3.25,
+      "today_return_pct": -0.05,
+      "contribution_pct": -0.03,
+      "unrealized_pnl": -3.25,
+      "unrealized_pct": -0.05,
+      "realized_pnl": null,
+      "stop_distance_pct": 0.0
+    }
+  ]
+}

@@ -25,7 +25,10 @@ import TwCandlestickChart from '@/components/quant/TwCandlestickChart';
 import TwEquityChart from '@/components/quant/TwEquityChart';
 import { useMarketScope } from '@/components/quant/MarketScopeProvider';
 import {
+  type PaperAllocationProfile,
   type PaperRecommendedCandidate,
+  type PaperSizingMode,
+  type PaperStockDailyPnl,
   type PaperTradingState,
   type TwLiveQuote,
   type TwPriceLine,
@@ -33,6 +36,7 @@ import {
   adjustPaperStop,
   buyPaperPosition,
   closePaperPosition,
+  fetchPaperAllocationAdvice,
   fetchPaperState,
   fetchTwQuotes,
   fetchTwStockAnalysis,
@@ -57,10 +61,15 @@ export default function PaperTradingClient() {
   const [buyFeedback, setBuyFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Setup controls
-  const [capitalInput, setCapitalInput] = useState(isUs ? 100_000 : 1_000_000);
+  // Setup controls (capital-tier defaults: TW 10萬 InvATR_Mild + Odd-Lot; US $10K Equal + Fractional)
+  const [capitalInput, setCapitalInput] = useState(isUs ? 10_000 : 100_000);
   const [targetDaysInput, setTargetDaysInput] = useState(10);
   const [oddLotInput, setOddLotInput] = useState(true);
+  const [fractionalInput, setFractionalInput] = useState(true);
+  const [sizingModeInput, setSizingModeInput] = useState<PaperSizingMode>(isUs ? 'equal' : 'inv_atr_mild');
+  const [startDateInput, setStartDateInput] = useState('');
+  const [allocAdvice, setAllocAdvice] = useState<PaperAllocationProfile | null>(null);
+  const [selectedPnlDate, setSelectedPnlDate] = useState<string | null>(null);
   const [topNInput, setTopNInput] = useState(isUs ? 180 : 200);
   const [hotSectorInput, setHotSectorInput] = useState(true);
   const [strategyModeInput, setStrategyModeInput] = useState<'tri_engine' | 'dual_engine' | 'wave_compound' | 'defensive_short'>(
@@ -117,15 +126,35 @@ export default function PaperTradingClient() {
   }, [market]);
 
   useEffect(() => {
-    setCapitalInput(isUs ? 100_000 : 1_000_000);
+    setCapitalInput(isUs ? 10_000 : 100_000);
     setTopNInput(isUs ? 180 : 200);
     setStrategyModeInput(isUs ? 'wave_compound' : 'tri_engine');
+    setSizingModeInput(isUs ? 'equal' : 'inv_atr_mild');
+    setOddLotInput(true);
+    setFractionalInput(true);
+    setStartDateInput('');
+    setSelectedPnlDate(null);
     setState(null);
     setChartSymbol(null);
     setChartAnalysis(null);
     setLiveQuotesMap({});
     void loadState(false, market);
   }, [isUs, loadState, market]);
+
+  // Live capital-tier allocation advisor whenever market or initial capital changes
+  useEffect(() => {
+    if (!Number.isFinite(capitalInput) || capitalInput <= 0) return;
+    let active = true;
+    const t = setTimeout(() => {
+      void fetchPaperAllocationAdvice(market, capitalInput).then((res) => {
+        if (active && res) setAllocAdvice(res);
+      });
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [capitalInput, market]);
 
   // Auto-select first open position, pre-armed watchlist, or top recommended candidate for live chart
   useEffect(() => {
@@ -218,12 +247,16 @@ export default function PaperTradingClient() {
         initial_capital: capitalInput,
         target_days: targetDaysInput,
         odd_lot: oddLotInput,
+        fractional: fractionalInput,
+        sizing_mode: sizingModeInput,
         top_n: topNInput,
         hot_sector_filter: hotSectorInput,
         strategy_mode: strategyModeInput,
         market,
+        start_date: startDateInput.trim() || null,
       });
       setState(s);
+      setSelectedPnlDate(null);
       syncDrafts(s);
     } catch (err) {
       setError(err instanceof Error ? err.message : '啟動實戰模擬失敗');
@@ -441,6 +474,66 @@ export default function PaperTradingClient() {
     return lines;
   }, [activePos, activeRec, activeWatch, isUs, liveChartPrice]);
 
+  const fmtSignedMoney = useCallback(
+    (v: number) => {
+      const abs = Math.abs(v).toLocaleString(undefined, {
+        minimumFractionDigits: isUs ? 2 : 0,
+        maximumFractionDigits: isUs ? 2 : 0,
+      });
+      const sign = v > 0 ? '+' : v < 0 ? '-' : '';
+      return isUs ? `${sign}$${abs}` : `${sign}${abs} 元`;
+    },
+    [isUs],
+  );
+
+  const pnlSnapshots = useMemo(() => (state?.daily_snapshots ?? []).slice().reverse(), [state?.daily_snapshots]);
+  const activePnlSnap = useMemo(() => {
+    if (pnlSnapshots.length === 0) return null;
+    if (selectedPnlDate) {
+      const found = pnlSnapshots.find((s) => s.date === selectedPnlDate);
+      if (found) return found;
+    }
+    return pnlSnapshots[0];
+  }, [pnlSnapshots, selectedPnlDate]);
+
+  const activePnlRows: PaperStockDailyPnl[] = useMemo(() => {
+    const isLatest = !selectedPnlDate || (pnlSnapshots.length > 0 && activePnlSnap?.date === pnlSnapshots[0]?.date);
+    const base = activePnlSnap?.stock_pnl_breakdown
+      ?? (isLatest && state?.today_stock_pnl ? state.today_stock_pnl : []);
+    if (!isLatest || Object.keys(liveQuotesMap).length === 0) return base;
+    const prevEq = activePnlSnap?.prev_equity || state?.initial_capital || 1;
+    const curEqEst = state?.summary?.equity || prevEq;
+    return base.map((row) => {
+      if (row.status === 'CLOSED') return row;
+      const q = liveQuotesMap[row.symbol];
+      if (!q || q.price == null || q.price <= 0) return row;
+      const liveP = q.price;
+      const curVal = row.shares * liveP;
+      const prevVal = row.status === 'NEW_BUY'
+        ? (state?.positions.find((p) => p.symbol === row.symbol)?.entry_cost ?? row.shares * row.entry_price)
+        : row.shares * row.prev_price;
+      const todayPnl = curVal - prevVal;
+      const todayRet = prevVal > 0 ? (todayPnl / prevVal) * 100 : 0;
+      const contrib = prevEq > 0 ? (todayPnl / prevEq) * 100 : 0;
+      const posRef = state?.positions.find((p) => p.symbol === row.symbol);
+      const entryCost = posRef?.entry_cost ?? row.shares * row.entry_price;
+      const sellRate = isUs ? 0 : (0.001425 * 0.6 + 0.003);
+      const unrealPnl = curVal * (1 - sellRate) - entryCost;
+      const unrealPct = entryCost > 0 ? (unrealPnl / entryCost) * 100 : 0;
+      return {
+        ...row,
+        price: Number(liveP.toFixed(2)),
+        market_value: Number(curVal.toFixed(isUs ? 2 : 0)),
+        today_pnl: Number(todayPnl.toFixed(2)),
+        today_return_pct: Number(todayRet.toFixed(2)),
+        contribution_pct: Number(contrib.toFixed(2)),
+        unrealized_pnl: Number(unrealPnl.toFixed(isUs ? 2 : 0)),
+        unrealized_pct: Number(unrealPct.toFixed(2)),
+        weight_pct: curEqEst > 0 ? Number(((curVal / curEqEst) * 100).toFixed(1)) : row.weight_pct,
+      };
+    });
+  }, [activePnlSnap, isUs, liveQuotesMap, pnlSnapshots, selectedPnlDate, state?.initial_capital, state?.positions, state?.summary?.equity, state?.today_stock_pnl]);
+
   return (
     <>
       <header className="page-head">
@@ -656,10 +749,40 @@ export default function PaperTradingClient() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-              {!isUs && (
+              <label className="flex items-center gap-2">
+                <span className="text-faint">部位分配：</span>
+                <select
+                  value={sizingModeInput}
+                  onChange={(e) => setSizingModeInput(e.target.value as PaperSizingMode)}
+                  className="h-8 rounded-[8px] border border-line bg-canvas px-2 text-xs text-foreground outline-none focus:border-brand"
+                >
+                  <option value="inv_atr_mild">
+                    {isUs ? '波動率平價 InvATR_Mild (0.70–1.35x)' : '🛡️ 波動率平價 InvATR_Mild（台股推薦・MDD -28.9% / Sh 1.56）'}
+                  </option>
+                  <option value="equal">
+                    {isUs ? '🏆 固定等權 Equal-Weight（美股推薦・33%×3）' : '固定等權 Equal-Weight（16.5%×6・最高報酬）'}
+                  </option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2">
+                <span className="text-faint">因果起日（選填）：</span>
+                <input
+                  type="date"
+                  value={startDateInput}
+                  onChange={(e) => setStartDateInput(e.target.value)}
+                  className="h-8 rounded-[8px] border border-line bg-canvas px-2 text-xs text-foreground outline-none focus:border-brand"
+                  title="指定過去某日（如上週五）起以零未來視角逐日回放進場，留空則從今日開始"
+                />
+              </label>
+              {!isUs ? (
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={oddLotInput} onChange={(e) => setOddLotInput(e.target.checked)} className="size-4 accent-brand" />
-                  允許零股精準控倉
+                  允許盤中零股（10萬必開）
+                </label>
+              ) : (
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={fractionalInput} onChange={(e) => setFractionalInput(e.target.checked)} className="size-4 accent-brand" />
+                  允許美股碎股（推薦・吃滿尾數現金）
                 </label>
               )}
               <label className="flex items-center gap-2">
@@ -667,6 +790,25 @@ export default function PaperTradingClient() {
                 {isUs ? 'PIT Top-100 + GICS 熱門產業 + ATR≥1.8%' : 'PIT Top-100 + 熱門族群 + 投信20日買超 + ATR≥2.2%'}
               </label>
             </div>
+            {allocAdvice && (
+              <div className="rounded-[10px] border border-brand/30 bg-brand-soft/15 px-3 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-foreground">
+                    💡 本金 {capitalInput.toLocaleString()} {unitLabel} 最適配置推薦：{allocAdvice.headline}
+                  </span>
+                  <span className="pill is-up text-[11px]">{allocAdvice.backtest_badge}</span>
+                </div>
+                <p className="mt-1 text-muted-foreground">
+                  每槽預估配置：
+                  <strong className="mono text-foreground">
+                    {allocAdvice.slot_amount_range[0] !== allocAdvice.slot_amount_range[1]
+                      ? `${allocAdvice.slot_amount_range[0].toLocaleString()} ~ ${allocAdvice.slot_amount_range[1].toLocaleString()} ${unitLabel}`
+                      : `${allocAdvice.est_slot_amount.toLocaleString()} ${unitLabel}`}
+                  </strong>
+                  （共 {allocAdvice.recommended_max_positions} 槽{allocAdvice.tqqq_sweep_pct > 0 ? ` ＋ 閒置現金 ${allocAdvice.tqqq_sweep_pct}% TQQQ 泊車` : ''}）· {allocAdvice.rationale}
+                </p>
+              </div>
+            )}
           </div>
         </details>
       ) : (
@@ -851,6 +993,182 @@ export default function PaperTradingClient() {
               </div>
             </div>
           </section>
+
+          {/* Daily Per-Stock PnL & Portfolio Attribution Panel (Updates every daily close & intraday MTM) */}
+          {activePnlSnap && (
+            <Panel
+              title={`📊 每日個股收益與績效歸因（${activePnlSnap.date}）`}
+              sub={`檢視當日每檔股票的損益貢獻（嚴格區分留倉／今日新買／今日平倉口徑） · 部位分配：${
+                state.sizing_mode === 'inv_atr_mild' ? '波動率風險平價 InvATR_Mild' : '固定等權 Equal-Weight'
+              }${isUs ? (state.fractional ? ' · 碎股' : ' · 整股') : (state.odd_lot ? ' · 盤中零股' : ' · 整張')}`}
+              action={(
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {pnlSnapshots.slice(0, 10).map((sn) => {
+                    const isActive = sn.date === activePnlSnap.date;
+                    return (
+                      <button
+                        key={sn.date}
+                        type="button"
+                        onClick={() => setSelectedPnlDate(sn.date)}
+                        className={cn(
+                          'btn h-7 px-2 mono text-[11px]',
+                          isActive ? 'btn-primary' : 'btn-ghost',
+                        )}
+                      >
+                        {sn.date.slice(5)}
+                        <span className={cn('ms-1 text-[10px]', sn.daily_return_pct >= 0 ? 'text-up' : 'text-down')}>
+                          {sn.daily_return_pct >= 0 ? '+' : ''}{sn.daily_return_pct.toFixed(1)}%
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            >
+              {(() => {
+                const dayPnl = activePnlSnap.daily_pnl ?? activePnlRows.reduce((acc, r) => acc + r.today_pnl, 0);
+                const winCnt = activePnlRows.filter((r) => r.today_pnl > 0).length;
+                const loseCnt = activePnlRows.filter((r) => r.today_pnl < 0).length;
+                const topMover = activePnlRows.length > 0
+                  ? activePnlRows.reduce((best, r) => (r.today_pnl > best.today_pnl ? r : best), activePnlRows[0])
+                  : null;
+                const gapOk = Math.abs(activePnlSnap.accounting_gap ?? 0) < (isUs ? 0.05 : 2);
+                return (
+                  <div className="flex flex-col gap-3">
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="rounded-[9px] border border-line bg-canvas p-2.5">
+                        <span className="kicker">{activePnlSnap.date} 當日總損益</span>
+                        <div className={cn('mt-1 num text-base font-bold', dayPnl >= 0 ? 'text-up' : 'text-down')}>
+                          {fmtSignedMoney(dayPnl)}
+                          <span className="ms-1.5 text-xs font-semibold">
+                            ({activePnlSnap.daily_return_pct >= 0 ? '+' : ''}{activePnlSnap.daily_return_pct.toFixed(2)}%)
+                          </span>
+                        </div>
+                        <span className="text-[10.5px] text-faint">
+                          期末淨值 {activePnlSnap.equity.toLocaleString()} {unitLabel} · 現金 {activePnlSnap.cash.toLocaleString()} {unitLabel}
+                        </span>
+                      </div>
+                      <div className="rounded-[9px] border border-line bg-canvas p-2.5">
+                        <span className="kicker">當日個股勝敗分布</span>
+                        <div className="mt-1 flex items-baseline gap-2 num text-base font-bold">
+                          <span className="text-up">{winCnt} 檔賺</span>
+                          <span className="text-faint">/</span>
+                          <span className="text-down">{loseCnt} 檔賠</span>
+                        </div>
+                        <span className="text-[10.5px] text-faint">當日活躍標的共 {activePnlRows.length} 檔</span>
+                      </div>
+                      <div className="rounded-[9px] border border-line bg-canvas p-2.5">
+                        <span className="kicker">當日最大收益貢獻</span>
+                        <div className="mt-1 truncate text-sm font-bold text-foreground">
+                          {topMover ? `${topMover.symbol} ${topMover.name}` : '當日空手觀望'}
+                        </div>
+                        <span className={cn('mono text-[11px]', (topMover?.today_pnl ?? 0) >= 0 ? 'text-up' : 'text-down')}>
+                          {topMover
+                            ? `${fmtSignedMoney(topMover.today_pnl)}（貢獻 ${topMover.contribution_pct >= 0 ? '+' : ''}${topMover.contribution_pct.toFixed(2)}%）`
+                            : '現金 100% 待機'}
+                        </span>
+                      </div>
+                      <div className="rounded-[9px] border border-line bg-canvas p-2.5">
+                        <span className="kicker">帳本會計守恆驗算</span>
+                        <div className="mt-1 flex items-center gap-1.5 text-sm font-bold">
+                          <span className={cn('pill text-[11px]', gapOk ? 'is-up' : 'is-warn')}>
+                            {gapOk ? '✓ Σ單股 = 總淨值變動' : `差額 ${(activePnlSnap.accounting_gap ?? 0).toFixed(2)}`}
+                          </span>
+                        </div>
+                        <span className="text-[10.5px] text-faint">
+                          累積總報酬 {activePnlSnap.cum_return_pct >= 0 ? '+' : ''}{activePnlSnap.cum_return_pct.toFixed(2)}%
+                        </span>
+                      </div>
+                    </div>
+
+                    {activePnlRows.length === 0 ? (
+                      <p className="rounded-[9px] border border-line/70 bg-canvas/60 py-5 text-center text-xs text-faint">
+                        {activePnlSnap.date} 為基準建倉掃描日或空手避險日（當日無成交與持倉，等待隔日開盤按預排策略進場）。
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>代號 / 名稱</th>
+                              <th>狀態 / 引擎</th>
+                              <th className="is-num">股數</th>
+                              <th className="is-num">昨收(成本) → 現價</th>
+                              <th className="is-num">當日收益（金額 / %）</th>
+                              <th className="is-num">總資產貢獻</th>
+                              <th className="is-num">累積損益</th>
+                              <th className="is-num">資金佔比</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {activePnlRows.map((row) => (
+                              <tr
+                                key={`${activePnlSnap.date}-${row.symbol}-${row.status}`}
+                                onClick={() => void loadSymbolChart(row.symbol, true)}
+                                className="cursor-pointer transition-colors hover:bg-hover/60"
+                              >
+                                <td>
+                                  <span className="mono font-bold text-brand-ink">{row.symbol}</span>
+                                  <span className="ms-1.5 text-xs text-foreground">{row.name}</span>
+                                </td>
+                                <td>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <span className={cn(
+                                      'pill text-[10.5px]',
+                                      row.status === 'NEW_BUY' ? 'is-brand' : row.status === 'CLOSED' ? 'is-warn' : '',
+                                    )}>
+                                      {row.status === 'NEW_BUY' ? '今日新買' : row.status === 'CLOSED' ? '今日平倉' : '留倉'}
+                                    </span>
+                                    <span className="text-[11px] text-faint">{row.sleeve_label}</span>
+                                  </div>
+                                </td>
+                                <td className="is-num mono">{row.shares.toLocaleString()}</td>
+                                <td className="is-num mono text-xs">
+                                  {row.prev_price.toFixed(2)} → <strong className="text-foreground">{row.price.toFixed(2)}</strong>
+                                </td>
+                                <td className="is-num">
+                                  <span className={cn('pill mono font-bold', row.today_pnl >= 0 ? 'is-up' : 'is-down')}>
+                                    {fmtSignedMoney(row.today_pnl)}
+                                  </span>
+                                  <div className={cn('mono text-[11px]', row.today_return_pct >= 0 ? 'text-up' : 'text-down')}>
+                                    {row.today_return_pct >= 0 ? '+' : ''}{row.today_return_pct.toFixed(2)}%
+                                  </div>
+                                </td>
+                                <td className="is-num">
+                                  <span className={cn('mono text-xs font-semibold', row.contribution_pct >= 0 ? 'text-up' : 'text-down')}>
+                                    {row.contribution_pct >= 0 ? '+' : ''}{row.contribution_pct.toFixed(2)}%
+                                  </span>
+                                </td>
+                                <td className="is-num">
+                                  {row.status === 'CLOSED' ? (
+                                    <span className={cn('mono text-xs font-semibold', (row.realized_pnl ?? 0) >= 0 ? 'text-up' : 'text-down')}>
+                                      已實現 {fmtSignedMoney(row.realized_pnl ?? 0)} ({(row.realized_pct ?? 0) >= 0 ? '+' : ''}{(row.realized_pct ?? 0).toFixed(2)}%)
+                                    </span>
+                                  ) : (
+                                    <div>
+                                      <span className={cn('mono text-xs font-semibold', row.unrealized_pnl >= 0 ? 'text-up' : 'text-down')}>
+                                        {fmtSignedMoney(row.unrealized_pnl)}
+                                      </span>
+                                      <div className="mono text-[10.5px] text-faint">
+                                        {row.unrealized_pct >= 0 ? '+' : ''}{row.unrealized_pct.toFixed(2)}%
+                                      </div>
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="is-num mono text-xs">
+                                  {row.weight_pct > 0 ? `${row.weight_pct.toFixed(1)}%` : '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </Panel>
+          )}
 
           {/* Pre-Armed Tomorrow Entry & Exit Rules (Generated from Today's Close) */}
           {plan && (
@@ -1212,8 +1530,13 @@ export default function PaperTradingClient() {
                               {(pos.unrealized_pct ?? 0) >= 0 ? '+' : ''}{(pos.unrealized_pct ?? 0).toFixed(2)}%
                             </span>
                             <div className="text-[11px] text-faint">
-                              {(pos.unrealized_pnl ?? 0) >= 0 ? '+' : ''}{(pos.unrealized_pnl ?? 0).toLocaleString()} {unitLabel}
+                              累積 {fmtSignedMoney(pos.unrealized_pnl ?? 0)}
                             </div>
+                            {pos.today_pnl != null && (
+                              <div className={cn('mono text-[10.5px]', pos.today_pnl >= 0 ? 'text-up' : 'text-down')}>
+                                今日 {fmtSignedMoney(pos.today_pnl)} ({(pos.today_return_pct ?? 0) >= 0 ? '+' : ''}{(pos.today_return_pct ?? 0).toFixed(2)}%)
+                              </div>
+                            )}
                           </td>
                           <td className="is-num">
                             <span className={cn('mono font-bold', nearStop ? 'text-down' : 'text-warn')}>

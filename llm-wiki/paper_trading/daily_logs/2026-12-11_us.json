@@ -1,22 +1,18 @@
 {
   "date": "2026-12-11",
-  "timestamp": "2026-12-11 05:20:47",
-  "equity": 9744.0,
-  "cash": 6766.0,
-  "invested_value": 2978.0,
-  "daily_return_pct": -1.53,
-  "cum_return_pct": -2.56,
-  "breadth_pct": 35.0,
-  "open_count": 1,
-  "holdings": [
-    {
-      "symbol": "NET",
-      "name": "Cloudflare",
-      "shares": 9,
-      "entry_price": 359.3,
-      "current_price": 330.87,
-      "return_pct": -7.91
-    }
-  ],
-  "closed_trades": []
+  "timestamp": "2026-12-11 16:20:00",
+  "equity": 10000.0,
+  "cash": 10000.0,
+  "invested_value": 0.0,
+  "prev_equity": 10000.0,
+  "daily_pnl": 0.0,
+  "equity_delta": 0.0,
+  "accounting_gap": 0.0,
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "breadth_pct": 31.3,
+  "open_count": 0,
+  "holdings": [],
+  "closed_trades": [],
+  "stock_pnl_breakdown": []
 }

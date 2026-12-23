@@ -1,0 +1,139 @@
+{
+  "review_key": "us_2026-12-18",
+  "market": "us",
+  "close_date": "2026-12-18",
+  "timestamp": "2026-12-19 06:24:31",
+  "status": "SKIPPED_NO_EDGE_ZERO_TOKEN",
+  "pid": null,
+  "trigger_reasons": [
+    "當日淨值虧損 -0.03%",
+    "漏抓 7 檔漲幅 ≥5% 標的 (APP(+9.2%), AXON(+6.3%), RCL(+5.9%))"
+  ],
+  "daily_return_pct": -0.03,
+  "cum_return_pct": -0.03,
+  "missed_gainers": [
+    {
+      "symbol": "APP",
+      "name": "AppLovin",
+      "sector": "軟體與雲端服務",
+      "gain_pct": 9.25,
+      "prev_close": 450.08,
+      "close": 491.71,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "空頭防禦未過(Ret60 PR99/量1.15x)",
+        "非超賣回檔(Z5=0.85, RSI3=75.9)"
+      ]
+    },
+    {
+      "symbol": "AXON",
+      "name": "Axon Enterprise",
+      "sector": "工業自動化與航太",
+      "gain_pct": 6.32,
+      "prev_close": 414.61,
+      "close": 440.81,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "族群熱度PR55<65",
+        "空頭防禦未過(Ret60 PR33/量1.06x)",
+        "非上升多頭排列",
+        "非超賣回檔(Z5=1.78, RSI3=86.3)"
+      ]
+    },
+    {
+      "symbol": "RCL",
+      "name": "Royal Caribbean",
+      "sector": "電商與非必需消費",
+      "gain_pct": 5.91,
+      "prev_close": 307.08,
+      "close": 325.23,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "族群熱度PR64<65",
+        "空頭防禦未過(Ret60 PR99/量1.03x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.10<0.20"
+      ]
+    },
+    {
+      "symbol": "CRWD",
+      "name": "CrowdStrike",
+      "sector": "軟體與雲端服務",
+      "gain_pct": 5.82,
+      "prev_close": 241.1,
+      "close": 255.14,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "空頭防禦未過(Ret60 PR33/量0.99x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.02<0.20",
+        "非超賣回檔(Z5=1.51, RSI3=68.5)"
+      ]
+    },
+    {
+      "symbol": "ZS",
+      "name": "Zscaler",
+      "sector": "軟體與雲端服務",
+      "gain_pct": 5.78,
+      "prev_close": 268.91,
+      "close": 284.45,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "空頭防禦未過(Ret60 PR98/量0.67x)",
+        "非超賣回檔(Z5=1.52, RSI3=68.6)"
+      ]
+    },
+    {
+      "symbol": "FTNT",
+      "name": "Fortinet",
+      "sector": "軟體與雲端服務",
+      "gain_pct": 5.76,
+      "prev_close": 179.48,
+      "close": 189.82,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "空頭防禦未過(Ret60 PR53/量1.27x)",
+        "非超賣回檔(Z5=1.51, RSI3=76.9)"
+      ]
+    },
+    {
+      "symbol": "TMUS",
+      "name": "T-Mobile",
+      "sector": "網際網路與媒體",
+      "gain_pct": 5.42,
+      "prev_close": 156.48,
+      "close": 164.96,
+      "prev_signal": false,
+      "reasons": [
+        "大盤廣度 35.0% < 40% 安全鎖",
+        "不在PIT前100成交額",
+        "空頭防禦未過(Ret60 PR43/量0.91x)",
+        "非上升多頭排列",
+        "路徑效率ER20=0.16<0.20",
+        "非超賣回檔(Z5=0.00, RSI3=41.5)"
+      ]
+    }
+  ],
+  "prescreen": {
+    "beats_baseline": false,
+    "tested": 5,
+    "baseline": {
+      "is_cagr": 40.57,
+      "is_sharpe": 1.38,
+      "ytd_ret": 77.37,
+      "ytd_sharpe": 1.97
+    },
+    "best_candidate": null
+  },
+  "verdict": "PYTHON_SCREENED_KEPT_ORIGINAL",
+  "summary": "已執行 0-Token Python 本地預篩（測試 5 組候選參數），尚無候選能同時勝過現行 C0 基準（且非緊急大回撤），省下 AI Token 並維持原版策略。",
+  "review_file": "/Users/kerrywen/tw_quant_web/llm-wiki/paper_trading/ai_post_close_reviews/us_2026-12-18.json"
+}

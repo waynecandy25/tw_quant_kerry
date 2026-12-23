@@ -1406,11 +1406,14 @@ class TestAsgiApi(unittest.TestCase):
         by_sym = {r["symbol"]: r for r in recs}
         self.assertEqual(by_sym["2330"]["pullback_passed"], 6)
         self.assertEqual(by_sym["2330"]["best_track"], "pullback")
-        self.assertEqual(by_sym["2330"]["planned_weight_pct"], 16.5)
+        # TW-2E3 default sizing is inv_atr_mild (0.70x–1.35x around 16.5% -> 11.5%..22.3%)
+        self.assertGreaterEqual(by_sym["2330"]["planned_weight_pct"], 11.5)
+        self.assertLessEqual(by_sym["2330"]["planned_weight_pct"], 22.3)
         self.assertTrue(any("紅燈鎖" in m for m in by_sym["2330"]["missing_checks"]))
         self.assertEqual(by_sym["2454"]["breakout_passed"], 6)
         self.assertEqual(by_sym["2454"]["best_track"], "breakout")
-        self.assertEqual(by_sym["2454"]["planned_weight_pct"], 16.5)
+        self.assertGreaterEqual(by_sym["2454"]["planned_weight_pct"], 11.5)
+        self.assertLessEqual(by_sym["2454"]["planned_weight_pct"], 22.3)
         self.assertEqual(by_sym["2454"]["name"], "聯發科")
 
         # Manual buy should create a long-only position with auto-stops and deduct cash
@@ -1559,6 +1562,148 @@ class TestAsgiApi(unittest.TestCase):
             st, body = self._call_asgi("/api/stock/TALA/analysis", "market=us&years=3&horizon=auto&live=false")
         self.assertEqual(st, 404)
         self.assertTrue(any(s["symbol"] == "TSLA" for s in body.get("suggestions", [])))
+
+    def test_capital_allocator_and_daily_pnl_accounting_conservation(self) -> None:
+        from quant_engine.paper_trader import (
+            _build_daily_stock_pnl_breakdown,
+            _compute_slot_weight,
+            _recompute_summary,
+            recommend_capital_allocation,
+        )
+
+        # 1. Capital-tier allocator recommendations
+        tw_rec = recommend_capital_allocation("tw", 100_000.0)
+        self.assertEqual(tw_rec["recommended_sizing_mode"], "inv_atr_mild")
+        self.assertTrue(tw_rec["recommended_odd_lot"])
+        self.assertEqual(tw_rec["recommended_max_positions"], 6)
+
+        us_rec = recommend_capital_allocation("us", 10_000.0)
+        self.assertEqual(us_rec["recommended_sizing_mode"], "equal")
+        self.assertTrue(us_rec["recommended_fractional"])
+        self.assertEqual(us_rec["recommended_max_positions"], 3)
+        self.assertEqual(us_rec["tqqq_sweep_pct"], 65.0)
+
+        # InvATR_Mild scales down high-volatility stocks and scales up calmer stocks within [0.70x, 1.35x]
+        w_hi = _compute_slot_weight(0.165, "inv_atr_mild", 0.08, is_us=False)
+        w_lo = _compute_slot_weight(0.165, "inv_atr_mild", 0.018, is_us=False)
+        self.assertAlmostEqual(w_hi, 0.165 * 0.70, places=5)
+        self.assertAlmostEqual(w_lo, 0.165 * 1.35, places=5)
+
+        # 2. Strict accounting conservation across HOLD + NEW_BUY + CLOSED + fractional US shares + TQQQ sweep
+        # Day 1 end state: cash=2000, HOLD NVDA (20.5 sh @ 100 = 2050), HOLD AAPL (10 sh @ 200 = 2000), HOLD TQQQ (50 sh @ 40 = 2000) -> prev_equity = 8050
+        # Day 2 events:
+        #   - CLOSED AAPL (10 sh, prev_close=200 -> net proceeds 2150 -> today_pnl = +150)
+        #   - HOLD NVDA (20.5 sh, 100 -> 112 -> today_pnl = +246)
+        #   - NEW_BUY MSFT (5.25 sh, entry_cost=2100.50, close=410 -> cur_val=2152.50 -> today_pnl = +52.00)
+        #   - HOLD TQQQ (50 sh, 40 -> 38.50 -> today_pnl = -75.00)
+        # Ending cash = 2000 + 2150 - 2100.50 = 2049.50
+        # Ending invested = 20.5*112 (2296) + 5.25*410 (2152.50) + 50*38.50 (1925) = 6373.50
+        # Ending equity = 2049.50 + 6373.50 = 8423.00 -> Delta = +373.00 == 150 + 246 + 52 - 75 = +373.00!
+        state = {
+            "market": "us",
+            "currency": "USD",
+            "initial_capital": 10_000.0,
+            "cash": 2049.50,
+            "fee_discount": 0.0,
+            "tax_rate": 0.0,
+            "strategy_mode": "wave_compound",
+            "target_days": 10,
+            "latest_breadth_pct": 65.0,
+            "positions": [
+                {
+                    "symbol": "NVDA", "name": "NVIDIA 輝達", "sleeve": "WAVE_75",
+                    "shares": 20.5, "entry_date": "2026-12-14", "entry_price": 98.0,
+                    "entry_cost": 2009.0, "entry_atr": 3.0, "trail_stop": 91.4,
+                    "prev_close_price": 100.0, "current_price": 112.0, "max_price_seen": 112.0, "hold_days": 2,
+                },
+                {
+                    "symbol": "MSFT", "name": "Microsoft 微軟", "sleeve": "WAVE_75",
+                    "shares": 5.25, "entry_date": "2026-12-15", "entry_price": 400.1,
+                    "entry_cost": 2100.50, "entry_atr": 8.0, "trail_stop": 382.5,
+                    "prev_close_price": None, "current_price": 410.0, "max_price_seen": 410.0, "hold_days": 1,
+                },
+                {
+                    "symbol": "TQQQ", "name": "ProShares TQQQ", "sleeve": "QQQ_SWEEP",
+                    "shares": 50.0, "entry_date": "2026-12-14", "entry_price": 39.5,
+                    "entry_cost": 1975.0, "entry_atr": 1.2, "trail_stop": 0.0,
+                    "prev_close_price": 40.0, "current_price": 38.5, "max_price_seen": 40.0, "hold_days": 2,
+                },
+            ],
+            "trades": [
+                {
+                    "symbol": "AAPL", "name": "Apple 蘋果", "sleeve": "WAVE_75",
+                    "entry_date": "2026-12-14", "exit_date": "2026-12-15",
+                    "entry_price": 195.0, "exit_price": 215.0,
+                    "prev_snapshot_price": 200.0, "entry_cost": 1950.0, "net_proceeds": 2150.0,
+                    "shares": 10, "hold_days": 2, "net_pnl": 200.0, "return_pct": 10.26, "exit_reason": "CHANDELIER_WAVE",
+                }
+            ],
+            "daily_snapshots": [{"date": "2026-12-14", "equity": 8050.0}],
+        }
+        _recompute_summary(state, as_of_date="2026-12-15")
+        rows, tot_pnl, eq_delta, gap = _build_daily_stock_pnl_breakdown(state, "2026-12-15", 8050.0, 8423.0)
+        self.assertEqual(len(rows), 4)
+        self.assertAlmostEqual(tot_pnl, 373.0, places=2)
+        self.assertAlmostEqual(eq_delta, 373.0, places=2)
+        self.assertLess(abs(gap), 0.01)
+        by_sym = {r["symbol"]: r for r in rows}
+        self.assertEqual(by_sym["NVDA"]["status"], "HOLD")
+        self.assertAlmostEqual(by_sym["NVDA"]["today_pnl"], 246.0, places=2)
+        self.assertEqual(by_sym["MSFT"]["status"], "NEW_BUY")
+        self.assertAlmostEqual(by_sym["MSFT"]["today_pnl"], 52.0, places=2)
+        self.assertEqual(by_sym["AAPL"]["status"], "CLOSED")
+        self.assertAlmostEqual(by_sym["AAPL"]["today_pnl"], 150.0, places=2)
+        self.assertAlmostEqual(by_sym["TQQQ"]["today_pnl"], -75.0, places=2)
+        self.assertAlmostEqual(sum(r["contribution_pct"] for r in rows), (373.0 / 8050.0) * 100.0, places=1)
+
+        # 3. API endpoint /api/paper/recommend-allocation
+        st_rec, b_rec = self._call_asgi("/api/paper/recommend-allocation", "market=tw&capital=100000")
+        self.assertEqual(st_rec, 200)
+        self.assertEqual(b_rec["recommended_sizing_mode"], "inv_atr_mild")
+
+        # 4. _sync_today_snapshot must create a new day snapshot when positions exist on a newer date
+        from quant_engine.paper_trader import _sync_today_snapshot, run_scheduled_paper_tick
+        snap_state = {
+            "market": "tw",
+            "initial_capital": 100_000.0,
+            "cash": 80_000.0,
+            "fee_discount": 0.6,
+            "tax_rate": 0.003,
+            "strategy_mode": "tri_engine",
+            "target_days": 10,
+            "positions": [
+                {
+                    "symbol": "2330", "name": "台積電", "sleeve": "BO_33",
+                    "shares": 20, "entry_date": "2026-12-17", "entry_price": 1000.0,
+                    "entry_cost": 20_000.0, "entry_atr": 25.0, "trail_stop": 945.0,
+                    "prev_close_price": None, "current_price": 1050.0, "max_price_seen": 1050.0, "hold_days": 1,
+                }
+            ],
+            "trades": [],
+            "daily_snapshots": [{"date": "2026-12-16", "equity": 100_000.0}],
+        }
+        _recompute_summary(snap_state, as_of_date="2026-12-17")
+        _sync_today_snapshot(snap_state, "2026-12-17")
+        self.assertEqual(len(snap_state["daily_snapshots"]), 2)
+        self.assertEqual(snap_state["daily_snapshots"][-1]["date"], "2026-12-17")
+        self.assertAlmostEqual(snap_state["daily_snapshots"][-1]["daily_pnl"], 1000.0, places=1)
+        self.assertLess(abs(snap_state["daily_snapshots"][-1]["accounting_gap"]), 1.0)
+
+        # 5. Scheduler must NOT mark holiday when settled_checker returns None (network outage)
+        net_state = {
+            "initialized": True, "status": "ACTIVE", "auto_schedule_enabled": True,
+            "market": "tw", "last_auto_market_date": "2026-12-16",
+            "tomorrow_plan": {"analysis_close_date": "2026-12-16"}, "positions": [],
+        }
+        with (
+            patch("quant_engine.paper_trader.load_paper_state", return_value=dict(net_state)),
+            patch("quant_engine.paper_trader.save_paper_state") as mock_save,
+        ):
+            # 16:00 TST (more than 90 min past 13:45 TST) with network error (None)
+            t_outage = datetime(2026, 12, 23, 8, 0, tzinfo=timezone.utc)
+            res_outage = run_scheduled_paper_tick(now_utc=t_outage, settled_checker=lambda m, d: None)
+        self.assertEqual(res_outage["tw"], "network_unavailable:2026-12-23")
+        mock_save.assert_not_called()
 
 
 if __name__ == "__main__":

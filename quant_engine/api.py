@@ -54,6 +54,7 @@ from quant_engine.paper_trader import (
     load_paper_state,
     manual_buy_position,
     manual_close_position,
+    recommend_capital_allocation,
     refresh_live_mtm,
     run_daily_cycle,
     run_scheduled_paper_tick,
@@ -793,25 +794,38 @@ async def get_paper_state_endpoint(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=500)
 
 
+async def get_paper_recommend_allocation(request: Request) -> JSONResponse:
+    mkt = _resolve_market(request.query_params.get("market"))
+    default_cap = 10_000.0 if mkt == "us" else 100_000.0
+    try:
+        cap = float(request.query_params.get("capital", str(default_cap)))
+    except ValueError:
+        cap = default_cap
+    return JSONResponse(recommend_capital_allocation(mkt, cap))
+
+
 async def post_paper_start(request: Request) -> JSONResponse:
     try:
         body = await request.json()
     except json.JSONDecodeError:
         body = {}
     mkt = _resolve_market(body.get("market") or request.query_params.get("market"))
-    default_cap = 100_000 if mkt == "us" else 1_000_000
+    default_cap = 10_000 if mkt == "us" else 100_000
     default_topn = 180 if mkt == "us" else 200
     default_mode = "wave_compound" if mkt == "us" else "tri_engine"
     try:
         state = init_paper_account(
             initial_capital=float(body.get("initial_capital", default_cap)),
             target_days=int(body.get("target_days", 10)),
-            odd_lot=bool(body.get("odd_lot", True)),
+            odd_lot=body.get("odd_lot"),
+            fractional=body.get("fractional"),
+            sizing_mode=body.get("sizing_mode"),
             top_n=int(body.get("top_n", default_topn)),
             hot_sector_filter=bool(body.get("hot_sector_filter", True)),
             strategy_mode=str(body.get("strategy_mode", default_mode)),
             auto_run_day1=bool(body.get("auto_run_day1", True)),
             market=mkt,
+            start_date=body.get("start_date"),
         )
         return JSONResponse(state)
     except Exception as exc:
@@ -974,6 +988,7 @@ routes = [
     Route("/api/wiki/summary", get_wiki_summary, methods=["GET"]),
     Route("/api/audit/report", get_audit_report, methods=["GET"]),
     Route("/api/paper/state", get_paper_state_endpoint, methods=["GET"]),
+    Route("/api/paper/recommend-allocation", get_paper_recommend_allocation, methods=["GET"]),
     Route("/api/paper/start", post_paper_start, methods=["POST"]),
     Route("/api/paper/step", post_paper_step, methods=["POST"]),
     Route("/api/paper/adjust-stop", post_paper_adjust_stop, methods=["POST"]),

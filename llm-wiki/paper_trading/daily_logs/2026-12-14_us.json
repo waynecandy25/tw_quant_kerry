@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-14",
+  "timestamp": "2026-12-14 16:20:00",
+  "equity": 10000.0,
+  "cash": 10000.0,
+  "invested_value": 0.0,
+  "prev_equity": 10000.0,
+  "daily_pnl": 0.0,
+  "equity_delta": 0.0,
+  "accounting_gap": 0.0,
+  "daily_return_pct": 0.0,
+  "cum_return_pct": 0.0,
+  "breadth_pct": 31.3,
+  "open_count": 0,
+  "holdings": [],
+  "closed_trades": [],
+  "stock_pnl_breakdown": []
+}
